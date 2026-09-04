@@ -2,11 +2,15 @@ import type { ReactNode } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { redirect } from "next/navigation";
 import { isAdminUser } from "@/lib/is-admin";
+import { simulationCoach } from "@/lib/dev-identite";
 import AdminSidebar from "./AdminSidebar";
 import { AdminThemeProvider } from "./ThemeProvider";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  if (process.env.NODE_ENV !== "development") {
+  // En local l'admin est ouvert sans session, sinon rien ne serait consultable.
+  // Mais quand `.env.local` simule un coach, on ferme : un coach n'a pas
+  // d'espace admin, et la simulation ne vaut rien si cette porte reste ouverte.
+  if (process.env.NODE_ENV !== "development" || simulationCoach().actif) {
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!isAdminUser(user)) redirect("/login");

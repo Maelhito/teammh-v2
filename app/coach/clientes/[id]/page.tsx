@@ -1468,6 +1468,8 @@ export default function ClienteFichePage() {
   // Séances validées par la cliente (source : seances_log, comme son app)
   const [seancesValidees, setSeancesValidees] = useState<SeanceValidee[]>([]);
   const [editTarget, setEditTarget] = useState<{ assignmentId: string; cellKey: string; item: CellItem } | null>(null);
+  /** Programme en cours de suppression — sa poubelle se grise le temps du aller-retour. */
+  const [suppression, setSuppression] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState<Assignment | null>(null);
   const [today] = useState(() => { const d = new Date(); d.setHours(0,0,0,0); return d; });
@@ -1609,6 +1611,18 @@ export default function ClienteFichePage() {
   async function handleTerminer(assignId: string) {
     if (!confirm("Marquer ce programme comme terminé ?")) return;
     await fetch(`/api/coach/clientes/${id}/programmes/${assignId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ statut: "termine" }) });
+    loadAssignments();
+  }
+
+  /** Retire complètement le programme de la cliente : ses séances disparaissent
+   *  du calendrier. Sans issue, donc la confirmation nomme le programme et dit
+   *  ce qui va disparaître — « Marquer terminé » reste l'option douce. */
+  async function handleSupprimerProgramme(assignId: string, nom: string) {
+    if (!confirm(`Supprimer "${nom}" ?\n\nSes séances seront retirées du calendrier de la cliente. Cette action est définitive.\n\nPour simplement le clore en gardant l'historique, utilise « Marquer terminé ».`)) return;
+    setSuppression(assignId);
+    const res = await fetch(`/api/coach/clientes/${id}/programmes/${assignId}`, { method: "DELETE" });
+    setSuppression(null);
+    if (!res.ok) { alert("La suppression a échoué. Rien n'a été retiré."); return; }
     loadAssignments();
   }
 
@@ -1759,6 +1773,14 @@ export default function ClienteFichePage() {
                     <button onClick={() => goToEditor(a.id)} style={{ padding: "7px 14px", borderRadius: 7, border: "none", backgroundColor: "#B22222", color: "#fff", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "system-ui" }}>✏️ Modifier les séances</button>
                     <button onClick={() => handleSeanceFaite(a.id, a.seances_effectuees)} style={{ padding: "7px 14px", borderRadius: 7, border: "none", backgroundColor: "#10B981", color: "#fff", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "system-ui" }}>✓ Séance faite</button>
                     <button onClick={() => handleTerminer(a.id)} style={{ padding: "7px 14px", borderRadius: 7, border: "1px solid #e0e0e0", background: "#fafafa", color: "#888", fontSize: 11, cursor: "pointer", fontFamily: "system-ui" }}>Marquer terminé</button>
+                    <button
+                      onClick={() => handleSupprimerProgramme(a.id, a.programme.nom)}
+                      disabled={suppression === a.id}
+                      title="Supprimer ce programme de la cliente"
+                      style={{ padding: "7px 14px", borderRadius: 7, border: "1px solid rgba(239,68,68,0.25)", background: "rgba(239,68,68,0.05)", color: "#EF4444", fontSize: 11, fontWeight: 700, cursor: suppression === a.id ? "wait" : "pointer", fontFamily: "system-ui", opacity: suppression === a.id ? 0.5 : 1 }}
+                    >
+                      {suppression === a.id ? "Suppression…" : "🗑 Supprimer"}
+                    </button>
                   </div>
                 </div>
               );

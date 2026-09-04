@@ -2,6 +2,7 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { clientLabel, trierClientesAlpha } from "@/lib/tri-clientes";
 import ClientesGrid from "./ClientesGrid";
+import { simulationCoach } from "@/lib/dev-identite";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ const DEV_COACHES = [
   { label: "Lea (nutrition)", ids: ["c217e865-dc10-49a0-90aa-8b618f613274"] },
   { label: "Emeline (coach)", ids: ["b7c69134-29fd-4882-afae-7e96caafa4cf"] },
   { label: "Julie (coach + nutrition)", ids: ["b9dd9b84-ee78-427f-a331-d0c3562c3144", "c357c267-f9d8-4f97-a430-d267671753fe"] },
+  { label: "Aurelie (coach)", ids: ["e9599917-6050-4040-b4fb-5571c4b793f7"] },
 ];
 
 export default async function CoachClientesPage({
@@ -31,9 +33,20 @@ export default async function CoachClientesPage({
   let devCoachIndex = 0;
 
   if (isDev) {
-    const idx = parseInt(params.dev_coach ?? "0", 10);
-    devCoachIndex = isNaN(idx) ? 0 : Math.min(idx, DEV_COACHES.length - 1);
-    teamMemberIds = DEV_COACHES[devCoachIndex].ids;
+    // `.env.local` peut fixer le coach simulé pour toute la session locale : le
+    // sélecteur ci-dessous reste disponible, mais on n'a plus à traîner
+    // `?dev_coach=` dans l'URL à chaque clic pour rester dans sa peau.
+    const sim = simulationCoach();
+    if (params.dev_coach !== undefined || !sim.teamMemberIds.length) {
+      const idx = parseInt(params.dev_coach ?? "0", 10);
+      devCoachIndex = isNaN(idx) ? 0 : Math.min(idx, DEV_COACHES.length - 1);
+      teamMemberIds = DEV_COACHES[devCoachIndex].ids;
+    } else {
+      teamMemberIds = sim.teamMemberIds;
+      const trouve = DEV_COACHES.findIndex(c =>
+        c.ids.length === sim.teamMemberIds.length && c.ids.every(id => sim.teamMemberIds.includes(id)));
+      devCoachIndex = trouve === -1 ? 0 : trouve;
+    }
   }
 
   // Filtrer les clientes

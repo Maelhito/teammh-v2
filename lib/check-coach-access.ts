@@ -1,17 +1,34 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "./supabase-server";
+import { simulationCoach } from "./dev-identite";
+import { ADMIN_EMAIL } from "./is-admin";
 
-const DEV_USER = {
-  id: "dev-user-id",
-  email: "mael.ld@hotmail.fr",
-  user_metadata: { role: "coach" },
-  app_metadata: {},
-  aud: "authenticated",
-  created_at: "",
-} as const;
+/**
+ * L'utilisateur factice du mode développement. Par défaut il porte l'e-mail
+ * admin : `npm run dev` se comporte exactement comme avant.
+ *
+ * Quand `.env.local` demande la simulation d'un coach (voir `dev-identite.ts`),
+ * il devient un coach ordinaire — sans l'e-mail admin, donc soumis aux mêmes
+ * refus que n'importe quel coach — et porte les `team_member_ids` du coach
+ * choisi, ce qui restreint la liste des clientes aux siennes.
+ */
+function devUser() {
+  const sim = simulationCoach();
+  return {
+    id: "dev-user-id",
+    email: sim.actif ? "coach.simule@local" : ADMIN_EMAIL,
+    user_metadata: {
+      role: "coach",
+      ...(sim.teamMemberIds.length ? { team_member_ids: sim.teamMemberIds } : {}),
+    },
+    app_metadata: {},
+    aud: "authenticated",
+    created_at: "",
+  };
+}
 
 export async function checkCoachAccess() {
-  if (process.env.NODE_ENV === "development") return DEV_USER;
+  if (process.env.NODE_ENV === "development") return devUser();
 
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();

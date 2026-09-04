@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from "./supabase-admin";
 import { isAdminUser } from "./is-admin";
+import { simulationCoach } from "./dev-identite";
 
 type UserLike = {
   id: string;
@@ -23,8 +24,10 @@ export async function coachPeutVoirCliente(user: UserLike, clienteId: string): P
   if (isAdminUser(user)) return true;
 
   // En développement, checkCoachAccess renvoie un utilisateur factice sans
-  // équipe : on laisse passer pour ne pas bloquer les tests locaux.
-  if (process.env.NODE_ENV === "development") return true;
+  // équipe : on laisse passer pour ne pas bloquer les tests locaux. Sauf quand
+  // `.env.local` simule un coach précis — c'est justement ce refus-là qu'on
+  // cherche alors à observer.
+  if (process.env.NODE_ENV === "development" && !simulationCoach().actif) return true;
 
   const teamMemberIds = (user.user_metadata?.team_member_ids as string[] | undefined) ?? [];
   if (!teamMemberIds.length) return false;
