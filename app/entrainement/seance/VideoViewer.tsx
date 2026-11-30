@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { youtubeEmbedUrl } from "@/lib/youtube";
+import { signalerDemarrage } from "@/lib/seance-demarrage";
 import FinDeSeance, { type PalierAtteint } from "@/components/FinDeSeance";
 
 /**
@@ -30,6 +31,10 @@ export default function VideoViewer({
 }) {
   const router = useRouter();
   const startTimeRef = useRef<number>(Date.now());
+
+  // Ouvrir la vidéo, c'est démarrer la séance : le coach le voit même si la
+  // cliente ne revient jamais appuyer sur « J'ai terminé ».
+  useEffect(() => { signalerDemarrage(assignmentId, gridKey); }, [assignmentId, gridKey]);
 
   const [finishing, setFinishing] = useState(false);
   const [erreurFin, setErreurFin] = useState(false);

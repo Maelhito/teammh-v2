@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { decodeProgData, type Grid, type CellItem } from "../../programmes/ProgrammeBuilder";
 import SeanceBuildComp, { type SeanceData } from "../../seances/SeanceBuilder";
 import QuestionnaireCliente from "./QuestionnaireCliente";
-import { adapterGrille, dateToGridKey, joursDeLaGrille, parseLocalDate, type MappingJours } from "@/lib/programme-planning";
+import { adapterGrille, dateToGridKey, joursDeLaGrille, lireSeancesCommencees, parseLocalDate, type MappingJours } from "@/lib/programme-planning";
 import MesuresCliente from "./MesuresCliente";
 import {
   COULEURS_EVENEMENT, COULEUR_AUJOURDHUI, COULEUR_SEANCE_VALIDEE, COULEUR_VIDEO, ORDRE_LEGENDE,
@@ -628,13 +628,15 @@ function AddEvenementModal({ clienteId, defaultDate, onAdded, onSeanceAdded, onC
 }
 
 // ─── Calendrier mensuel avec drag & drop ──────────────────────────────────────
-function MonthCalendar({ layers, today, events, seancesValidees, fuseauCliente, prenomCliente, onEditItem, onMoveItem, onAddEvent, onEventClick }: {
+function MonthCalendar({ layers, today, events, seancesValidees, seancesCommencees, fuseauCliente, prenomCliente, onEditItem, onMoveItem, onAddEvent, onEventClick }: {
   /** Un calque par programme affiché — en cours, ou terminé et figé (historique) */
   layers: ProgrammeLayer[];
   today: Date;
   events: CalendarEvent[];
   /** Séances que la cliente a validées depuis son app */
   seancesValidees: SeanceValidee[];
+  /** Séances démarrées par la cliente : assignation → case de grille → date du démarrage */
+  seancesCommencees: Record<string, Record<string, string>>;
   /** Fuseau de la cliente — la grille est à son heure à elle. */
   fuseauCliente: string | null;
   prenomCliente: string | null;
@@ -690,6 +692,10 @@ function MonthCalendar({ layers, today, events, seancesValidees, fuseauCliente, 
           <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "#666", fontFamily: "system-ui" }}>
             <span style={{ backgroundColor: "#fff", border: `1.5px solid ${COULEUR_SEANCE_VALIDEE}`, borderRadius: 4, padding: "1px 5px", color: COULEUR_SEANCE_VALIDEE, fontWeight: 800, fontSize: 9 }}>✓</span>
             Séance validée par la cliente
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "#666", fontFamily: "system-ui" }}>
+            <span style={{ backgroundColor: "#fff", border: `1.5px dashed ${COULEUR_SEANCE_VALIDEE}`, borderRadius: 4, padding: "1px 5px", color: COULEUR_SEANCE_VALIDEE, fontWeight: 800, fontSize: 9 }}>▶</span>
+            Démarrée, pas validée
           </span>
         </div>
       </div>
@@ -807,13 +813,17 @@ function MonthCalendar({ layers, today, events, seancesValidees, fuseauCliente, 
                   // Une vidéo se valide comme une séance (VideoViewer → même
                   // enregistrement) : elle prend donc la même coche verte.
                   const validee = estSeanceValidee(seancesValidees, layer.id, cellKey);
+                  // Démarrée dans l'app mais jamais validée (quittée avant le
+                  // « Terminer ») : sans ce repère, le coach ne voyait rien du tout.
+                  const demarreeLe = !validee && cellKey ? seancesCommencees[layer.id]?.[cellKey] : undefined;
+                  const commencee = !!demarreeLe;
                   return (
                     <div key={`${layer.id}-${item._key}`}
                       draggable={!layer.archive}
                       onDragStart={() => { if (cellKey && !layer.archive) dragRef.current = { assignmentId: layer.id, cellKey, itemKey: item._key }; }}
                       onDragEnd={() => setDragOver(null)}
                       onClick={() => { if (cellKey) onEditItem(layer.id, cellKey, item); }}
-                      title={layer.nom + (validee ? " · ✓ validée par la cliente" : "") + (layer.archive
+                      title={layer.nom + (validee ? " · ✓ validée par la cliente" : "") + (demarreeLe ? ` · ▶ démarrée par la cliente le ${new Date(demarreeLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}, pas validée` : "") + (layer.archive
                         ? " · Programme terminé — cliquer pour consulter"
                         : " · Cliquer pour modifier · Glisser pour déplacer")}
                       style={validee
@@ -821,12 +831,15 @@ function MonthCalendar({ layers, today, events, seancesValidees, fuseauCliente, 
                         // « fait » est universel, et le contour plein la distingue
                         // des séances à venir, qui n'ont qu'un liseré à gauche.
                         ? { padding: "3px 5px", borderRadius: 4, marginBottom: 2, cursor: layer.archive ? "pointer" : "grab", userSelect: "none", backgroundColor: "#fff", border: `1.5px solid ${COULEUR_SEANCE_VALIDEE}`, transition: "opacity 0.1s" }
+                        : commencee
+                        // Démarrée, pas validée : même contour mais en pointillés.
+                        ? { padding: "3px 5px", borderRadius: 4, marginBottom: 2, cursor: layer.archive ? "pointer" : "grab", userSelect: "none", backgroundColor: "#fff", border: `1.5px dashed ${COULEUR_SEANCE_VALIDEE}`, transition: "opacity 0.1s" }
                         : { padding: "3px 5px", borderRadius: 4, marginBottom: 2, cursor: layer.archive ? "pointer" : "grab", userSelect: "none", backgroundColor: isPast ? "#f5f5f5" : `${color}0f`, borderLeft: `2px solid ${isPast ? "#ddd" : color}`, transition: "opacity 0.1s" }}
                       onMouseEnter={e => (e.currentTarget as HTMLDivElement).style.opacity = "0.75"}
                       onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.opacity = "1"}
                     >
-                      <p style={{ fontSize: 8, fontWeight: 700, color: validee ? COULEUR_SEANCE_VALIDEE : isPast ? "#bbb" : color, margin: 0, fontFamily: "system-ui", lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>
-                        {validee && <span style={{ marginRight: 2 }}>✓</span>}{label}
+                      <p style={{ fontSize: 8, fontWeight: 700, color: validee || commencee ? COULEUR_SEANCE_VALIDEE : isPast ? "#bbb" : color, margin: 0, fontFamily: "system-ui", lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>
+                        {validee && <span style={{ marginRight: 2 }}>✓</span>}{commencee && <span style={{ marginRight: 2 }}>▶</span>}{label}
                       </p>
                     </div>
                   );
@@ -1670,6 +1683,13 @@ export default function ClienteFichePage() {
     .filter(a => a.statut === "en_cours" || a.statut === "termine")
     .sort((a, b) => a.date_debut.localeCompare(b.date_debut));
   const layers = buildLayers(auCalendrier, gridsByAssignment);
+  const seancesCommencees: Record<string, Record<string, string>> = Object.fromEntries(
+    assignments.map(a => {
+      let brut: unknown = null;
+      try { brut = a.grid_data?.startsWith("{") ? JSON.parse(a.grid_data).seances_commencees : null; } catch {}
+      return [a.id, lireSeancesCommencees(brut)];
+    })
+  );
 
   /** Séances réellement programmées : on ignore les semaines hors de la durée retenue. */
   function totalSeancesPrevues(assign: Assignment): number {
@@ -1867,6 +1887,7 @@ export default function ClienteFichePage() {
       {/* Calendrier */}
       <MonthCalendar
         layers={layers} today={today} seancesValidees={seancesValidees}
+        seancesCommencees={seancesCommencees}
         events={calEvents}
         fuseauCliente={fuseauCliente}
         prenomCliente={cliente?.prenom ?? null}

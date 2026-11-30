@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import FinDeSeance from "@/components/FinDeSeance";
 import { youtubeEmbedUrl } from "@/lib/youtube";
+import { signalerDemarrage } from "@/lib/seance-demarrage";
 
 interface RichExercise {
   _key: string;
@@ -1145,7 +1146,7 @@ export default function SeanceViewer({
       <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, backgroundColor: "#0D0D0D", borderTop: "1px solid #1a1a1a", padding: "16px", paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", zIndex: 50 }}>
         <div style={{ maxWidth: 480, margin: "0 auto" }}>
           <button
-            onClick={() => { initAudio(); requestWakeLock(); setCurrentBlocIndex(0); setStarted(true); }}
+            onClick={() => { initAudio(); requestWakeLock(); setCurrentBlocIndex(0); setStarted(true); signalerDemarrage(assignmentId, gridKey); }}
             style={{ width: "100%", padding: "16px", backgroundColor: "#B22222", color: "#fff", border: "none", borderRadius: 14, fontSize: "1rem", fontWeight: 700, cursor: "pointer", letterSpacing: "0.06em" }}
           >
             ▶ DÉMARRER LA SÉANCE

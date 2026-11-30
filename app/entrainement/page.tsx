@@ -4,6 +4,8 @@ import AppHeader from "@/components/AppHeader";
 import BottomNav from "@/components/BottomNav";
 import EntrainementClient from "./EntrainementClient";
 import PreviewBanner from "@/components/PreviewBanner";
+import SeancesAValider from "@/components/SeancesAValider";
+import { seancesAValider, type SeanceAValider } from "@/lib/seance-demarrage";
 import { getEffectiveUser } from "@/lib/preview";
 import { decodeAssignments, gridKeyToDate, parseLocalDate, semaineCourante, toLocalDateStr } from "@/lib/programme-planning";
 import { FUSEAU_PAR_DEFAUT, aujourdhuiDans } from "@/lib/temps";
@@ -34,6 +36,7 @@ export default async function EntrainementPage({
   let programmes: object[] = [];
   let rattrapages: object[] = [];
   let calendarEvents: object[] = [];
+  let aValider: SeanceAValider[] = [];
 
   if (userId) {
     const admin = createSupabaseAdminClient();
@@ -56,6 +59,9 @@ export default async function EntrainementPage({
 
     const decodes = decodeAssignments(assignmentsResult.data);
     const statuts = new Map((assignmentsResult.data ?? []).map((r: { id: string; statut: string }) => [r.id, r.statut]));
+
+    // Démarrées sans être validées (programmes en cours ET clos récemment).
+    if (!isPreview) aValider = seancesAValider(decodes);
 
     programmes = decodes
       .filter((p) => statuts.get(p.id) === "en_cours")
@@ -97,6 +103,7 @@ export default async function EntrainementPage({
             MES SÉANCES
           </h1>
         </div>
+        <SeancesAValider seances={aValider} />
       </div>
       {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
       <EntrainementClient programmes={programmes as any} initialEvents={calendarEvents as any} rattrapages={rattrapages as any} abandonedKey={abandonedKey} todayIso={todayIso} />

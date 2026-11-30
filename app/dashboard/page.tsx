@@ -10,6 +10,8 @@ import AppHeader from "@/components/AppHeader";
 import BottomNav from "@/components/BottomNav";
 import DashboardModules from "@/components/DashboardModules";
 import AvisGoogleCard from "@/components/AvisGoogleCard";
+import SeancesAValider from "@/components/SeancesAValider";
+import { seancesAValider } from "@/lib/seance-demarrage";
 import PushSubscriber from "@/components/PushSubscriber";
 import Link from "next/link";
 import TachesSection from "@/components/TachesSection";
@@ -354,6 +356,13 @@ export default async function DashboardPage({ searchParams }: PageProps) {
                 <span style={{ color: "#FFF", fontSize: "1.1rem", flexShrink: 0 }}>→</span>
               </div>
             </Link>
+          </div>
+        )}
+
+        {/* Séances démarrées mais jamais validées : la cliente a pu fermer l'app avant « Terminer ». */}
+        {!isPreview && !enDemarrage && (
+          <div style={{ padding: "8px 16px 0" }}>
+            <SeancesAValider seances={seancesAValider(activeProgrammes)} />
           </div>
         )}
 

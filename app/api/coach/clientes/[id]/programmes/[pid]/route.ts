@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkCoachAccess } from "@/lib/check-coach-access";
 import { coachPeutVoirCliente } from "@/lib/check-cliente-assignee";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { adapterCles, decodeAssignment, type AssignmentRow, type MappingJours } from "@/lib/programme-planning";
+import { adapterCles, decodeAssignment, lireSeancesCommencees, type AssignmentRow, type MappingJours } from "@/lib/programme-planning";
 import { programmeAcheve, totalSeancesPrevues } from "@/lib/programme-acheve";
 
 type Params = { params: Promise<{ id: string; pid: string }> };
@@ -119,6 +119,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
       const terminees = Array.isArray(enBase.seances_terminees) ? (enBase.seances_terminees as string[]) : [];
       fusion.seances_terminees = adapterCles(terminees, mapping);
+      // Les séances démarrées suivent leurs jours, comme les validées.
+      const commencees = lireSeancesCommencees(enBase.seances_commencees);
+      fusion.seances_commencees = Object.fromEntries(
+        Object.entries(commencees).flatMap(([cle, iso]) => adapterCles([cle], mapping).map((cible) => [cible, iso]))
+      );
     }
     maj.grid_data = JSON.stringify(fusion);
   }

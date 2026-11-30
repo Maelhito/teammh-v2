@@ -46,7 +46,23 @@ export interface DecodedProgramme {
   note: string;
   grid: Record<string, unknown[]>;
   seancesTerminees: string[];
+  /**
+   * Séances que la cliente a démarrées : case de grille → date du démarrage.
+   * Une séance démarrée mais jamais validée reste visible du coach, et l'app
+   * propose à la cliente de la valider.
+   */
+  seancesCommencees: Record<string, string>;
   tachesDone: string[];
+}
+
+/** Lit `grid_data.seances_commencees` en ne gardant que des paires texte → texte. */
+export function lireSeancesCommencees(brut: unknown): Record<string, string> {
+  if (!brut || typeof brut !== "object" || Array.isArray(brut)) return {};
+  return Object.fromEntries(
+    Object.entries(brut as Record<string, unknown>).filter(
+      (e): e is [string, string] => typeof e[1] === "string"
+    )
+  );
 }
 
 /** Parse "YYYY-MM-DD" en date locale (évite le décalage UTC de `new Date(str)`). */
@@ -115,6 +131,7 @@ export function decodeAssignment(row: AssignmentRow): DecodedProgramme {
     note: (fromGrid.note as string | undefined) ?? (fromTemplate.note as string | undefined) ?? "",
     grid,
     seancesTerminees: Array.isArray(fromGrid.seances_terminees) ? (fromGrid.seances_terminees as string[]) : [],
+    seancesCommencees: lireSeancesCommencees(fromGrid.seances_commencees),
     tachesDone: Array.isArray(fromGrid.taches_done) ? (fromGrid.taches_done as string[]) : [],
   };
 }
