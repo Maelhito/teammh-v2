@@ -1,7 +1,7 @@
 -- ============================================================
 -- TTL Alimentation : catégorie Dessert et nouvelles tranches de calories.
 --   repas          : 400, 450, 500, 600
---   petit-déjeuner : 400, 450, 500
+--   petit-déjeuner : 400, 450, 500, 600
 --   collation      : 200, 250, 300
 --   dessert        : 100, 150
 -- (Les plans à 2000 kcal ne demandent rien ici : la table des plans

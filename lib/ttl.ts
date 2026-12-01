@@ -68,7 +68,7 @@ export function categorieAvecGout(categorie: TtlRecetteCategorie | null): boolea
 /** Tranches de calories proposées pour chaque catégorie de recette. */
 export const TTL_RECETTE_CALORIES: Record<TtlRecetteCategorie, number[]> = {
   repas: [400, 450, 500, 600],
-  petit_dej: [400, 450, 500],
+  petit_dej: [400, 450, 500, 600],
   collation: [200, 250, 300],
   dessert: [100, 150],
 };
