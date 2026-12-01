@@ -54,8 +54,17 @@ interface Brouillon {
   calories: number | null;
 }
 
+/** Ce qu'il reste à choisir avant de pouvoir ajouter la recette. */
+function manques(b: Pick<Brouillon, "categories" | "gout" | "calories">) {
+  return [
+    b.categories.length === 0 ? "la catégorie" : null,
+    b.categories.some(categorieAvecGout) && b.gout === null ? "sucré ou salé" : null,
+    b.calories === null ? "les calories" : null,
+  ].filter((m): m is string => m !== null);
+}
+
 function estRange(b: Pick<Brouillon, "categories" | "gout" | "calories">) {
-  return b.categories.length > 0 && b.calories !== null && (!b.categories.some(categorieAvecGout) || b.gout !== null);
+  return manques(b).length === 0;
 }
 
 /** « déjà dans l'app » = même nom et même tranche de calories. */
@@ -358,6 +367,11 @@ export default function RecettesAdmin() {
                 <p style={{ margin: "0 0 10px", fontSize: 11, color: b.envoi === "erreur" ? "#F87171" : "var(--admin-text-muted)" }}>
                   {b.envoi === "en_cours" ? "Envoi de la photo…" : b.envoi === "erreur" ? "Échec de l'envoi : retire-la et réessaie" : "✓ Photo envoyée"}
                 </p>
+                {doublon !== "identique" && !estRange(b) && (
+                  <p style={{ margin: "0 0 10px", fontSize: 12, fontWeight: 700, color: "#F87171" }}>
+                    👉 Il manque : {manques(b).join(", ")}
+                  </p>
+                )}
                 {doublon === "identique" && (
                   <p style={{ margin: "0 0 10px", fontSize: 12, fontWeight: 700, color: "#F59E0B" }}>
                     ⚠️ Déjà dans l&apos;app — elle ne sera pas ajoutée une deuxième fois
@@ -417,7 +431,7 @@ export default function RecettesAdmin() {
                   ? "Toutes ces recettes sont déjà dans l'app"
                   : toutPret
                     ? `Ajouter ${aAjouter.length > 1 ? `les ${aAjouter.length} recettes` : "la recette"} dans l'app`
-                    : `${prets.length}/${aAjouter.length} prête${prets.length > 1 ? "s" : ""} : range chaque photo`}
+                    : `${prets.length}/${aAjouter.length} prête${prets.length > 1 ? "s" : ""} : complète les photos entourées en rouge`}
             </button>
           </div>
         </div>

@@ -110,13 +110,18 @@ export async function recettesDepuisPdf(
     // « Déjeuner: Wrap Thon-Mayo » sur les pages « Jour X » : le plat appartient aux repas.
     // Un plat servi à plusieurs moments reçoit plusieurs catégories, si leurs calories concordent.
     const categoriesParPlat = new Map<string, TtlRecetteCategorie[]>();
+    // Les menus récents écrivent « Dîner: Chakchouka (+1 dessert) » : la mention ne fait pas
+    // partie du nom du plat, et le dessert lui-même n'y est jamais nommé.
+    let menusAvecDessert = false;
     pages.forEach((p) => {
       p.lignes.forEach((ligne) => {
         // Certaines pages collent plusieurs libellés : on retient le dernier avant le nom du plat.
         const m = ligne.match(/([^:]+):\s*([^:]{3,})$/);
         if (!m) return;
         const repas = REPAS.find(([r]) => r.test(m[1]));
-        const plat = cleRecette(m[2]);
+        const nom = m[2].replace(/\(\s*\+.*$/, "");
+        if (repas && /\(\s*\+\s*\d*\s*dessert/i.test(m[2])) menusAvecDessert = true;
+        const plat = cleRecette(nom);
         if (!repas || !plat) return;
         const deja = categoriesParPlat.get(plat) ?? [];
         if (deja.includes(repas[1])) return;
@@ -146,8 +151,10 @@ export async function recettesDepuisPdf(
         throw new Error(`image de la page ${i} (${e instanceof Error ? e.message : e})`);
       }
 
-      const categories = categoriesParPlat.get(cle) ?? [];
       const kcal = p.texte.match(/(\d{2,4})\s*kcal/i);
+      let categories = categoriesParPlat.get(cle) ?? [];
+      // Une petite fiche qu'aucun menu ne nomme, dans un plan « +1 dessert » : c'est le dessert.
+      if (categories.length === 0 && menusAvecDessert && kcal && Number(kcal[1]) <= 200) categories = ["dessert"];
       fiches.push({
         page: i,
         titre: p.titre,
