@@ -16,6 +16,7 @@ export interface FicheRecette {
 
 /** Les libellés de repas des pages « Jour X », et la catégorie de l'app correspondante. */
 const REPAS: [RegExp, TtlRecetteCategorie][] = [
+  [/dessert/i, "dessert"],
   [/petit[- ]d[ée]jeuner/i, "petit_dej"],
   [/snack|collation|go[uû]ter/i, "collation"],
   [/d[ée]jeuner/i, "repas"],

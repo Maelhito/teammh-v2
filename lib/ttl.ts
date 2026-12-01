@@ -43,12 +43,14 @@ export interface TtlProgramme {
   videos: TtlProgrammeVideo[];
 }
 
-export type TtlRecetteCategorie = "repas" | "petit_dej" | "collation";
+export type TtlRecetteCategorie = "repas" | "petit_dej" | "collation" | "dessert";
 
+/** L'ordre de ces libellés est l'ordre d'affichage, côté coach comme côté cliente. */
 export const TTL_RECETTE_CATEGORIE_LABELS: Record<TtlRecetteCategorie, string> = {
   repas: "Repas",
   petit_dej: "Petit-déjeuner",
   collation: "Collation",
+  dessert: "Dessert",
 };
 
 /** Seuls le petit-déjeuner et la collation se déclinent en sucré / salé. */
@@ -65,9 +67,10 @@ export function categorieAvecGout(categorie: TtlRecetteCategorie | null): boolea
 
 /** Tranches de calories proposées pour chaque catégorie de recette. */
 export const TTL_RECETTE_CALORIES: Record<TtlRecetteCategorie, number[]> = {
-  repas: [400, 450, 500],
+  repas: [400, 450, 500, 600],
   petit_dej: [400, 450, 500],
-  collation: [250, 300],
+  collation: [200, 250, 300],
+  dessert: [100, 150, 600],
 };
 
 /**
@@ -99,7 +102,7 @@ export interface TtlRecette {
 }
 
 /** Les apports caloriques proposés, dans l'ordre d'affichage. */
-export const TTL_PLAN_CALORIES = [1400, 1500, 1600, 1700, 1800] as const;
+export const TTL_PLAN_CALORIES = [1400, 1500, 1600, 1700, 1800, 2000] as const;
 
 /** Ce que la cliente reçoit à l'ouverture de l'onglet : jamais le PDF, jamais toutes les pages. */
 export interface TtlPlanAlimentaire {

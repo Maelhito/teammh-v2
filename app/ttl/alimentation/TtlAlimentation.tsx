@@ -15,7 +15,7 @@ interface Props {
 }
 
 const ONGLETS = ["Plans alimentaires", "Recettes", "Équivalences"] as const;
-const CATEGORIE_ORDER: TtlRecetteCategorie[] = ["repas", "petit_dej", "collation"];
+const CATEGORIE_ORDER = Object.keys(TTL_RECETTE_CATEGORIE_LABELS) as TtlRecetteCategorie[];
 
 function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
@@ -129,7 +129,8 @@ function PanneauPlans({ plans }: { plans: TtlPlanAlimentaire[] }) {
         <strong>2.</strong> Feuillette ton plan, touche une page pour l&apos;agrandir.
       </p>
 
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${niveaux.length}, 1fr)`, gap: 6, marginBottom: plansDuNiveau.length > 1 ? 10 : 18 }}>
+      {/* Au-delà de 5 apports, une seule ligne devient trop serrée sur téléphone : on passe sur 2 lignes de 3. */}
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${niveaux.length > 5 ? 3 : niveaux.length}, 1fr)`, gap: 6, marginBottom: plansDuNiveau.length > 1 ? 10 : 18 }}>
         {niveaux.map((c) => {
           const actif = calories === c;
           return (
@@ -625,7 +626,8 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
 
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 10 }}>
+      {/* 2 × 2 : sur 4 colonnes, « Petit-déjeuner » se coupait en deux lignes sur téléphone. */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 6, marginBottom: 10 }}>
         {CATEGORIE_ORDER.map((c) => {
           const actif = categorie === c;
           return (
