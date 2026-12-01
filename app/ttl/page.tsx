@@ -157,6 +157,13 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
             </p>
           )}
 
+          {/* 🎄 Bingo de décembre — tout en haut de l'accueil TTL (éphémère) */}
+          {bingo && (
+            <div style={{ marginTop: -24, marginBottom: 22 }}>
+              <BingoDecembre etatInitial={bingo} prenom={firstName || "toi"} lectureSeule={isPreview && process.env.NODE_ENV !== "development"} app="ttl" />
+            </div>
+          )}
+
           {/* Démarrage pas fini : la carte qui fait entrer la cliente dans son parcours */}
           {etapeSuivante && (
             <Link href={etapeSuivante.href} style={{ textDecoration: "none", display: "block", marginBottom: 22 }}>
@@ -218,10 +225,6 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
                 </div>
               </div>
             </Link>
-          )}
-
-          {bingo && (
-            <BingoDecembre etatInitial={bingo} prenom={firstName || "toi"} lectureSeule={isPreview && process.env.NODE_ENV !== "development"} app="ttl" />
           )}
 
           {recetteDuJour && (
