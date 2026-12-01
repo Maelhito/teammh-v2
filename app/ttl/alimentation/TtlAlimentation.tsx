@@ -22,7 +22,7 @@ function formatKcal(calories: number) {
 }
 
 export default function TtlAlimentation({ plans, recettes, recetteInitiale }: Props) {
-  const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categorie) ?? null;
+  const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categories.length > 0) ?? null;
   const [onglet, setOnglet] = useState(aOuvrir ? 1 : 0);
 
   // On change d'onglet uniquement en touchant les boutons : plus de glissement
@@ -609,18 +609,18 @@ const flecheStyle: React.CSSProperties = {
 /* ------------------------------------------------------------------ */
 
 function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]; recetteInitiale: TtlRecette | null }) {
-  const [categorie, setCategorie] = useState<TtlRecetteCategorie>(recetteInitiale?.categorie ?? "repas");
+  const [categorie, setCategorie] = useState<TtlRecetteCategorie>(recetteInitiale?.categories[0] ?? "repas");
   const [gout, setGout] = useState<TtlRecetteGout | "tout">("tout");
   const [calories, setCalories] = useState<number | "toutes">("toutes");
   const [ouverte, setOuverte] = useState<number | null>(() => {
     if (!recetteInitiale) return null;
-    const index = recettes.filter((r) => r.categorie === recetteInitiale.categorie).findIndex((r) => r.id === recetteInitiale.id);
+    const index = recettes.filter((r) => r.categories.includes(recetteInitiale.categories[0])).findIndex((r) => r.id === recetteInitiale.id);
     return index >= 0 ? index : null;
   });
 
   const avecGout = categorieAvecGout(categorie);
   const filtrees = recettes.filter((r) =>
-    r.categorie === categorie
+    r.categories.includes(categorie)
     && (!avecGout || gout === "tout" || r.gout === gout)
     && (calories === "toutes" || r.calories === calories));
 

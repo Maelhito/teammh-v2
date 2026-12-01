@@ -238,7 +238,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
                 />
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px" }}>
                   <span className="font-body" style={{ color: ttlColors.muted, fontSize: 12 }}>
-                    {[recetteDuJour.categorie ? TTL_RECETTE_CATEGORIE_LABELS[recetteDuJour.categorie] : null, recetteDuJour.calories ? `${recetteDuJour.calories} kcal` : null].filter(Boolean).join(" · ")}
+                    {[recetteDuJour.categories.map((c) => TTL_RECETTE_CATEGORIE_LABELS[c]).join(", "), recetteDuJour.calories ? `${recetteDuJour.calories} kcal` : null].filter(Boolean).join(" · ")}
                   </span>
                   <span className="font-body" style={{ color: ttlColors.redBright, fontSize: 12, fontWeight: 700 }}>Voir en grand ›</span>
                 </div>

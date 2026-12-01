@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { cardStyle, uploadToTtlBucket, Modal } from "../TtlShared";
 import {
+  basculerCategorie,
+  caloriesCommunes,
   categorieAvecGout,
   cleRecette,
-  TTL_RECETTE_CALORIES,
   TTL_RECETTE_CATEGORIE_LABELS as CATEGORIE_LABELS,
   TTL_RECETTE_GOUT_LABELS as GOUT_LABELS,
 } from "@/lib/ttl";
@@ -29,9 +30,9 @@ function titreDepuisFichier(nom: string) {
   return base ? base.charAt(0).toUpperCase() + base.slice(1) : "Recette";
 }
 
-function libelleRangement(r: Pick<TtlRecette, "categorie" | "gout" | "calories">) {
+function libelleRangement(r: Pick<TtlRecette, "categories" | "gout" | "calories">) {
   return [
-    r.categorie ? CATEGORIE_LABELS[r.categorie] : "Sans catégorie",
+    r.categories.length ? r.categories.map((c) => CATEGORIE_LABELS[c]).join(" + ") : "Sans catégorie",
     r.gout ? GOUT_LABELS[r.gout].toLowerCase() : null,
     r.calories ? `${r.calories} kcal` : "sans calories",
   ].filter(Boolean).join(" · ");
@@ -48,18 +49,18 @@ interface Brouillon {
   envoi: "en_cours" | "ok" | "erreur";
   photo_url?: string;
   miniature_url?: string;
-  categorie: Categorie | null;
+  categories: Categorie[];
   gout: Gout | null;
   calories: number | null;
 }
 
-function estRange(b: Pick<Brouillon, "categorie" | "gout" | "calories">) {
-  return b.categorie !== null && b.calories !== null && (!categorieAvecGout(b.categorie) || b.gout !== null);
+function estRange(b: Pick<Brouillon, "categories" | "gout" | "calories">) {
+  return b.categories.length > 0 && b.calories !== null && (!b.categories.some(categorieAvecGout) || b.gout !== null);
 }
 
-/** « déjà dans l'app » = même nom, même catégorie et même tranche de calories. */
-function empreinte(r: { titre: string; categorie: Categorie | null; calories: number | null }) {
-  return `${cleRecette(r.titre)}|${r.categorie}|${r.calories}`;
+/** « déjà dans l'app » = même nom et même tranche de calories. */
+function empreinte(r: { titre: string; calories: number | null }) {
+  return `${cleRecette(r.titre)}|${r.calories}`;
 }
 
 type Doublon = "identique" | "meme_nom" | null;
@@ -144,7 +145,7 @@ export default function RecettesAdmin() {
       const [grande, petite] = await Promise.all([miniature(file, 2000), miniature(file)]);
       ajouterBrouillons([{
         cle: nouvelleCle(), grande, petite, nom, apercu: URL.createObjectURL(petite),
-        titre: titreDepuisFichier(file.name), envoi: "en_cours", categorie: null, gout: null, calories: null,
+        titre: titreDepuisFichier(file.name), envoi: "en_cours", categories: [], gout: null, calories: null,
       }]);
     }
   }
@@ -172,7 +173,7 @@ export default function RecettesAdmin() {
         apercu: URL.createObjectURL(f.images.miniature),
         titre: f.titre,
         envoi: "en_cours",
-        categorie: f.categorie,
+        categories: f.categories,
         gout: null,
         calories: f.calories,
       })));
@@ -219,7 +220,7 @@ export default function RecettesAdmin() {
           notifier,
           recettes: aAjouter.map((b) => ({
             titre: b.titre, photo_url: b.photo_url, miniature_url: b.miniature_url,
-            categorie: b.categorie, gout: b.gout, calories: b.calories,
+            categories: b.categories, gout: b.gout, calories: b.calories,
           })),
         }),
       });
@@ -236,18 +237,29 @@ export default function RecettesAdmin() {
     }
   }
 
-  async function ranger(r: TtlRecette, changement: Partial<Pick<TtlRecette, "categorie" | "gout" | "calories">>) {
+  function cocherBrouillon(b: Brouillon, c: Categorie) {
+    const categories = basculerCategorie(b.categories, c);
+    modifierBrouillon(b.cle, {
+      categories,
+      gout: categories.some(categorieAvecGout) ? b.gout : null,
+      calories: b.calories !== null && caloriesCommunes(categories).includes(b.calories) ? b.calories : null,
+    });
+  }
+
+  async function ranger(r: TtlRecette, changement: Partial<Pick<TtlRecette, "categories" | "gout" | "calories">>) {
     const suivant = { ...r, ...changement };
-    if (changement.categorie) {
-      suivant.gout = categorieAvecGout(changement.categorie) ? r.gout ?? "sucre" : null;
-      const tranches = TTL_RECETTE_CALORIES[changement.categorie];
+    if (changement.categories) {
+      // Une recette en ligne garde toujours au moins une catégorie.
+      if (changement.categories.length === 0) return;
+      suivant.gout = changement.categories.some(categorieAvecGout) ? r.gout ?? "sucre" : null;
+      const tranches = caloriesCommunes(changement.categories);
       if (!suivant.calories || !tranches.includes(suivant.calories)) suivant.calories = tranches[0];
     }
     setError(null);
     const res = await fetch("/api/admin/ttl/recettes", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: r.id, categorie: suivant.categorie, gout: suivant.gout, calories: suivant.calories }),
+      body: JSON.stringify({ id: r.id, categories: suivant.categories, gout: suivant.gout, calories: suivant.calories }),
     });
     const d = await res.json();
     if (!res.ok) { setError(d.error ?? "Erreur"); return; }
@@ -268,13 +280,13 @@ export default function RecettesAdmin() {
     }
   }
 
-  const affichees = ouverte ? recettes.filter((r) => r.categorie === ouverte) : [];
+  const affichees = ouverte ? recettes.filter((r) => r.categories.includes(ouverte)) : [];
 
   return (
     <div>
       <h2 style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--admin-text)", margin: "0 0 4px", fontFamily: "system-ui" }}>Recettes</h2>
       <p style={{ fontSize: 12, color: "var(--admin-text-muted)", margin: "0 0 12px" }}>
-        Une recette = une fiche photo. Ajoute les photos, puis range chacune : catégorie, sucré ou salé, calories.
+        Une recette = une fiche photo. Ajoute les photos, puis range chacune : catégories (plusieurs possibles), sucré ou salé, calories.
       </p>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12, marginBottom: 14 }}>
@@ -358,21 +370,21 @@ export default function RecettesAdmin() {
                 )}
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <Ligne titre="Catégorie">
+                  <Ligne titre="Catégories (plusieurs possibles)">
                     {CATEGORIES.map((c) => (
-                      <Choix key={c} actif={b.categorie === c} onClick={() => modifierBrouillon(b.cle, { categorie: c, gout: null, calories: null })}>{CATEGORIE_LABELS[c]}</Choix>
+                      <Choix key={c} actif={b.categories.includes(c)} onClick={() => cocherBrouillon(b, c)}>{CATEGORIE_LABELS[c]}</Choix>
                     ))}
                   </Ligne>
-                  {categorieAvecGout(b.categorie) && (
+                  {b.categories.some(categorieAvecGout) && (
                     <Ligne titre="Sucré ou salé">
                       {GOUTS.map((g) => (
                         <Choix key={g} actif={b.gout === g} onClick={() => modifierBrouillon(b.cle, { gout: g })}>{GOUT_LABELS[g]}</Choix>
                       ))}
                     </Ligne>
                   )}
-                  {b.categorie && (
+                  {b.categories.length > 0 && (
                     <Ligne titre="Calories">
-                      {TTL_RECETTE_CALORIES[b.categorie].map((k) => (
+                      {caloriesCommunes(b.categories).map((k) => (
                         <Choix key={k} actif={b.calories === k} onClick={() => modifierBrouillon(b.cle, { calories: k })}>{k} kcal</Choix>
                       ))}
                     </Ligne>
@@ -415,7 +427,7 @@ export default function RecettesAdmin() {
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12, alignItems: "center" }}>
         {CATEGORIES.map((c) => {
-          const nb = recettes.filter((r) => r.categorie === c).length;
+          const nb = recettes.filter((r) => r.categories.includes(c)).length;
           return (
             <Choix key={c} actif={ouverte === c} onClick={() => setOuverte(ouverte === c ? null : c)}>
               {ouverte === c ? "▾" : "▸"} {CATEGORIE_LABELS[c]} ({nb})
@@ -423,7 +435,7 @@ export default function RecettesAdmin() {
           );
         })}
         {(() => {
-          const sansCategorie = recettes.filter((r) => !r.categorie || !r.calories || !r.photo_url).length;
+          const sansCategorie = recettes.filter((r) => !r.categories.length || !r.calories || !r.photo_url).length;
           return sansCategorie > 0 ? (
             <span style={{ fontSize: 12, color: "#F87171", fontWeight: 700 }}>{sansCategorie} à ranger</span>
           ) : null;
@@ -438,7 +450,7 @@ export default function RecettesAdmin() {
       ) : ouverte === null ? null : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 }}>
           {affichees.map((r) => {
-            const incomplet = !r.photo_url || !r.calories || !r.categorie;
+            const incomplet = !r.photo_url || !r.calories || !r.categories.length;
             return (
               <div key={r.id} style={{ ...cardStyle, padding: 10, borderColor: incomplet ? "#F87171" : undefined }}>
                 <button type="button" onClick={() => setApercu(r)} style={{ all: "unset", cursor: "pointer", display: "block", width: "100%" }}>
@@ -474,21 +486,21 @@ export default function RecettesAdmin() {
           {apercu.photo_url && <img src={apercu.photo_url} alt={apercu.titre} style={{ width: "100%", borderRadius: 10, marginBottom: 12 }} />}
 
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Ligne titre="Catégorie">
+            <Ligne titre="Catégories (plusieurs possibles)">
               {CATEGORIES.map((c) => (
-                <Choix key={c} actif={apercu.categorie === c} onClick={() => ranger(apercu, { categorie: c })}>{CATEGORIE_LABELS[c]}</Choix>
+                <Choix key={c} actif={apercu.categories.includes(c)} onClick={() => ranger(apercu, { categories: basculerCategorie(apercu.categories, c) })}>{CATEGORIE_LABELS[c]}</Choix>
               ))}
             </Ligne>
-            {categorieAvecGout(apercu.categorie) && (
+            {apercu.categories.some(categorieAvecGout) && (
               <Ligne titre="Sucré ou salé">
                 {GOUTS.map((g) => (
                   <Choix key={g} actif={apercu.gout === g} onClick={() => ranger(apercu, { gout: g })}>{GOUT_LABELS[g]}</Choix>
                 ))}
               </Ligne>
             )}
-            {apercu.categorie && (
+            {apercu.categories.length > 0 && (
               <Ligne titre="Calories">
-                {TTL_RECETTE_CALORIES[apercu.categorie].map((k) => (
+                {caloriesCommunes(apercu.categories).map((k) => (
                   <Choix key={k} actif={apercu.calories === k} onClick={() => ranger(apercu, { calories: k })}>{k} kcal</Choix>
                 ))}
               </Ligne>

@@ -73,6 +73,33 @@ export const TTL_RECETTE_CALORIES: Record<TtlRecetteCategorie, number[]> = {
   dessert: [100, 150],
 };
 
+/** Les calories permises pour une recette rangée dans toutes ces catégories à la fois. */
+export function caloriesCommunes(categories: TtlRecetteCategorie[]): number[] {
+  if (categories.length === 0) return [];
+  const [premiere, ...autres] = categories;
+  return TTL_RECETTE_CALORIES[premiere].filter((k) => autres.every((c) => TTL_RECETTE_CALORIES[c].includes(k)));
+}
+
+/**
+ * Coche ou décoche une catégorie. Une catégorie sans aucune calorie en commun avec celles
+ * déjà cochées (Collation avec Repas, par exemple) les remplace : une fiche n'a qu'une
+ * seule valeur de calories.
+ */
+export function basculerCategorie(categories: TtlRecetteCategorie[], categorie: TtlRecetteCategorie): TtlRecetteCategorie[] {
+  if (categories.includes(categorie)) return categories.filter((c) => c !== categorie);
+  const ajout = (Object.keys(TTL_RECETTE_CATEGORIE_LABELS) as TtlRecetteCategorie[])
+    .filter((c) => c === categorie || categories.includes(c));
+  return caloriesCommunes(ajout).length > 0 ? ajout : [categorie];
+}
+
+/** Les fiches rangées avant les choix multiples n'ont que l'ancienne colonne `categorie`. */
+export function lireRecette<T extends { categorie: TtlRecetteCategorie | null; categories: TtlRecetteCategorie[] | null }>(
+  ligne: T,
+): Omit<T, "categorie" | "categories"> & { categories: TtlRecetteCategorie[] } {
+  const { categorie, categories, ...reste } = ligne;
+  return { ...reste, categories: categories?.length ? categories : categorie ? [categorie] : [] };
+}
+
 /**
  * Clé de comparaison des recettes : le nom sans accent, sans ponctuation ni majuscule.
  * « Sauté de Poulet au Riz de Chou-Fleur » et « saute de poulet au riz de chou fleur »
@@ -96,7 +123,8 @@ export interface TtlRecette {
   titre: string;
   photo_url: string;
   miniature_url: string | null;
-  categorie: TtlRecetteCategorie | null;
+  /** Une même fiche peut être proposée à plusieurs moments (omelette : repas et petit-déjeuner). */
+  categories: TtlRecetteCategorie[];
   gout: TtlRecetteGout | null;
   calories: number | null;
 }
@@ -286,10 +314,10 @@ export async function getRecettes(): Promise<TtlRecette[]> {
   const admin = createSupabaseAdminClient();
   const { data } = await admin
     .from("ttl_recettes")
-    .select("id, titre, photo_url, miniature_url, categorie, gout, calories")
+    .select("id, titre, photo_url, miniature_url, categorie, categories, gout, calories")
     .not("photo_url", "is", null)
     .order("created_at", { ascending: false });
-  return data ?? [];
+  return (data ?? []).map(lireRecette);
 }
 
 /**

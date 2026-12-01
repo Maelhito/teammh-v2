@@ -1,6 +1,6 @@
 "use client";
 
-import { cleRecette, TTL_RECETTE_CALORIES } from "@/lib/ttl";
+import { basculerCategorie, caloriesCommunes, cleRecette } from "@/lib/ttl";
 import type { TtlRecetteCategorie } from "@/lib/ttl";
 import { chargerPdfjs, pageEnImages } from "./pdfEnImages";
 import type { PageImages } from "./pdfEnImages";
@@ -9,7 +9,7 @@ import type { PageImages } from "./pdfEnImages";
 export interface FicheRecette {
   page: number;
   titre: string;
-  categorie: TtlRecetteCategorie | null;
+  categories: TtlRecetteCategorie[];
   calories: number | null;
   images: PageImages;
 }
@@ -72,9 +72,9 @@ function lirePage(morceaux: MorceauTexte[]): PageLue {
 }
 
 /** La tranche de calories la plus proche de la valeur écrite sur la fiche. */
-function trancheLaPlusProche(categorie: TtlRecetteCategorie | null, kcal: number | null): number | null {
-  if (!categorie || kcal === null) return null;
-  return TTL_RECETTE_CALORIES[categorie].reduce((a, b) => (Math.abs(b - kcal) < Math.abs(a - kcal) ? b : a));
+function trancheLaPlusProche(categories: TtlRecetteCategorie[], kcal: number | null): number | null {
+  if (categories.length === 0 || kcal === null) return null;
+  return caloriesCommunes(categories).reduce((a, b) => (Math.abs(b - kcal) < Math.abs(a - kcal) ? b : a));
 }
 
 /**
@@ -82,7 +82,7 @@ function trancheLaPlusProche(categorie: TtlRecetteCategorie | null, kcal: number
  * - seules les pages de recette sont gardées (celles qui portent « Pour 1 part ») ;
  * - les doublons sont retirés (le même plat revient à chaque jour du plan) ;
  * - le nom, les calories et la catégorie sont devinés depuis le texte du PDF,
- *   la catégorie venant des pages « Jour X » qui disent le repas de chaque plat.
+ *   les catégories venant des pages « Jour X » qui disent à quels repas sert chaque plat.
  */
 export async function recettesDepuisPdf(
   fichier: Blob,
@@ -108,7 +108,8 @@ export async function recettesDepuisPdf(
     }
 
     // « Déjeuner: Wrap Thon-Mayo » sur les pages « Jour X » : le plat appartient aux repas.
-    const categorieParPlat = new Map<string, TtlRecetteCategorie>();
+    // Un plat servi à plusieurs moments reçoit plusieurs catégories, si leurs calories concordent.
+    const categoriesParPlat = new Map<string, TtlRecetteCategorie[]>();
     pages.forEach((p) => {
       p.lignes.forEach((ligne) => {
         // Certaines pages collent plusieurs libellés : on retient le dernier avant le nom du plat.
@@ -116,7 +117,12 @@ export async function recettesDepuisPdf(
         if (!m) return;
         const repas = REPAS.find(([r]) => r.test(m[1]));
         const plat = cleRecette(m[2]);
-        if (repas && plat && !categorieParPlat.has(plat)) categorieParPlat.set(plat, repas[1]);
+        if (!repas || !plat) return;
+        const deja = categoriesParPlat.get(plat) ?? [];
+        if (deja.includes(repas[1])) return;
+        const ajout = basculerCategorie(deja, repas[1]);
+        // Incompatible avec la première catégorie trouvée : on garde la première.
+        if (ajout.length > deja.length) categoriesParPlat.set(plat, ajout);
       });
     });
 
@@ -140,13 +146,13 @@ export async function recettesDepuisPdf(
         throw new Error(`image de la page ${i} (${e instanceof Error ? e.message : e})`);
       }
 
-      const categorie = categorieParPlat.get(cle) ?? null;
+      const categories = categoriesParPlat.get(cle) ?? [];
       const kcal = p.texte.match(/(\d{2,4})\s*kcal/i);
       fiches.push({
         page: i,
         titre: p.titre,
-        categorie,
-        calories: trancheLaPlusProche(categorie, kcal ? Number(kcal[1]) : null),
+        categories,
+        calories: trancheLaPlusProche(categories, kcal ? Number(kcal[1]) : null),
         images,
       });
     }

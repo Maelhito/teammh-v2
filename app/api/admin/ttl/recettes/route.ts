@@ -3,11 +3,11 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { sendPushToAllTtl } from "@/lib/push";
-import { categorieAvecGout, cleRecette, TTL_RECETTE_CALORIES, TTL_RECETTE_GOUT_LABELS } from "@/lib/ttl";
+import { caloriesCommunes, categorieAvecGout, cleRecette, lireRecette, TTL_RECETTE_CATEGORIE_LABELS, TTL_RECETTE_GOUT_LABELS } from "@/lib/ttl";
 import type { TtlRecetteCategorie, TtlRecetteGout } from "@/lib/ttl";
 import { supprimerFichiers } from "@/lib/ttl-stockage";
 
-const COLONNES = "id, titre, photo_url, miniature_url, categorie, gout, calories, created_at";
+const COLONNES = "id, titre, photo_url, miniature_url, categorie, categories, gout, calories, created_at";
 
 async function requireAdmin() {
   const supabase = await createSupabaseServerClient();
@@ -15,17 +15,21 @@ async function requireAdmin() {
   return isAdminUser(user) ? user : null;
 }
 
-/** Vérifie la combinaison catégorie / goût / calories, ou renvoie un message d'erreur. */
-function classement(body: { categorie?: unknown; gout?: unknown; calories?: unknown }):
-  { categorie: TtlRecetteCategorie; gout: TtlRecetteGout | null; calories: number } | string {
-  const categorie = body.categorie as TtlRecetteCategorie;
-  if (!(categorie in TTL_RECETTE_CALORIES)) return "Catégorie invalide";
+/** Vérifie la combinaison catégories / goût / calories, ou renvoie un message d'erreur. */
+function classement(body: { categories?: unknown; gout?: unknown; calories?: unknown }):
+  { categorie: TtlRecetteCategorie; categories: TtlRecetteCategorie[]; gout: TtlRecetteGout | null; calories: number } | string {
+  const demandees: unknown[] = Array.isArray(body.categories) ? body.categories : [];
+  const toutes = Object.keys(TTL_RECETTE_CATEGORIE_LABELS) as TtlRecetteCategorie[];
+  const categories = toutes.filter((c) => demandees.includes(c));
+  if (categories.length === 0 || demandees.some((d) => !toutes.includes(d as TtlRecetteCategorie))) return "Catégorie invalide";
   const calories = Number(body.calories);
-  if (!TTL_RECETTE_CALORIES[categorie].includes(calories)) return "Tranche de calories invalide pour cette catégorie";
-  if (!categorieAvecGout(categorie)) return { categorie, gout: null, calories };
+  if (!caloriesCommunes(categories).includes(calories)) return "Tranche de calories invalide pour ces catégories";
+  // L'ancienne colonne `categorie` reste remplie avec la première, pour rester cohérente.
+  const rang = { categorie: categories[0], categories, calories };
+  if (!categories.some(categorieAvecGout)) return { ...rang, gout: null };
   const gout = body.gout as TtlRecetteGout;
   if (!(gout in TTL_RECETTE_GOUT_LABELS)) return "Précise sucré ou salé";
-  return { categorie, gout, calories };
+  return { ...rang, gout };
 }
 
 export async function GET() {
@@ -38,7 +42,7 @@ export async function GET() {
     .order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ recettes: data ?? [] });
+  return NextResponse.json({ recettes: (data ?? []).map(lireRecette) });
 }
 
 /** Ajoute une ou plusieurs fiches photo, chacune avec son propre rangement. */
@@ -64,12 +68,13 @@ export async function POST(request: NextRequest) {
 
   const admin = createSupabaseAdminClient();
 
-  // Dernier rempart contre les doublons : une même recette (même nom, même catégorie,
-  // même tranche de calories) n'entre qu'une fois, même si l'admin la renvoie.
-  const { data: existantes } = await admin.from("ttl_recettes").select("titre, categorie, calories");
-  const deja = new Set((existantes ?? []).map((r) => `${cleRecette(r.titre)}|${r.categorie}|${r.calories}`));
+  // Dernier rempart contre les doublons : une même recette (même nom, même tranche de
+  // calories) n'entre qu'une fois, même si l'admin la renvoie. Pour la proposer à un autre
+  // moment, on lui coche une catégorie de plus.
+  const { data: existantes } = await admin.from("ttl_recettes").select("titre, calories");
+  const deja = new Set((existantes ?? []).map((r) => `${cleRecette(r.titre)}|${r.calories}`));
   const aInserer = lignes.filter((l) => {
-    const cle = `${cleRecette(l.titre)}|${l.categorie}|${l.calories}`;
+    const cle = `${cleRecette(l.titre)}|${l.calories}`;
     if (deja.has(cle)) return false;
     deja.add(cle);
     return true;
@@ -91,10 +96,10 @@ export async function POST(request: NextRequest) {
     }));
   }
 
-  return NextResponse.json({ recettes: data, ignorees });
+  return NextResponse.json({ recettes: data.map(lireRecette), ignorees });
 }
 
-/** Change le rangement d'une fiche (catégorie, sucré / salé, calories). */
+/** Change le rangement d'une fiche (catégories, sucré / salé, calories). */
 export async function PATCH(request: NextRequest) {
   if (!(await requireAdmin())) return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
 
@@ -107,7 +112,7 @@ export async function PATCH(request: NextRequest) {
   const { data, error } = await admin.from("ttl_recettes").update(rang).eq("id", body.id).select(COLONNES).single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  return NextResponse.json({ recette: data });
+  return NextResponse.json({ recette: lireRecette(data) });
 }
 
 export async function DELETE(request: NextRequest) {
