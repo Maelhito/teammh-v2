@@ -33,6 +33,11 @@ import { TtlProgressRing, TtlSectionTitle } from "@/components/TtlUI";
 import PushSubscriber from "@/components/PushSubscriber";
 import TtlWelcomePopup from "@/components/TtlWelcomePopup";
 import InstallAppBanner from "@/components/InstallAppBanner";
+// 🎄 Bingo de décembre — éphémère, se retire seul le 1er janvier 2027 (voir lib/bingo-decembre.ts)
+import BingoDecembre from "@/components/bingo-decembre/BingoDecembre";
+import ClocheBingo from "@/components/bingo-decembre/ClocheBingo";
+import { chargerBingoAccueil } from "@/lib/bingo-decembre-serveur";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +63,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getFuseau(userId) : Promise.resolve(FUSEAU_PAR_DEFAUT),
   ]);
   const aujourdhui = aujourdhuiDans(fuseau);
+  const bingoPromesse = chargerBingoAccueil(createSupabaseAdminClient(), userId, fuseau);
   const periode = offre?.date_debut ? computeCurrentPeriode(offre.date_debut, aujourdhui) : 1;
 
   const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId] = await Promise.all([
@@ -121,6 +127,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     joursDepuisDebut: offre?.date_debut ? joursDepuisDebut(offre.date_debut, aujourdhui) : 0,
   });
   const badgesEarned = badges.filter((b) => b.earned).length;
+  const bingo = await bingoPromesse;
 
   return (
     <div style={{ backgroundColor: ttlColors.bg, minHeight: "100vh", paddingBottom: 100 }}>
@@ -137,6 +144,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
           freezes={streakInfo.streak_freezes}
           objectifLabel={ttlObjectifLabel(objectif)}
           objectifEmoji={ttlObjectifEmoji(objectif)}
+          right={bingo ? <ClocheBingo /> : undefined}
         />
 
         <div style={{ padding: "20px 20px 100px" }}>
@@ -210,6 +218,10 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
                 </div>
               </div>
             </Link>
+          )}
+
+          {bingo && (
+            <BingoDecembre etatInitial={bingo} prenom={firstName || "toi"} lectureSeule={isPreview && process.env.NODE_ENV !== "development"} app="ttl" />
           )}
 
           {recetteDuJour && (

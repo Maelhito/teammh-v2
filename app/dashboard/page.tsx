@@ -23,6 +23,10 @@ import { decodeAssignments, estVideo, gridKeyFor, itemsForDate, nomItem, semaine
 import { FUSEAU_PAR_DEFAUT, aujourdhuiDans, occurrenceLe } from "@/lib/temps";
 import { getFuseau } from "@/lib/temps-serveur";
 import { estRendezVous } from "@/lib/couleurs-calendrier";
+// 🎄 Bingo de décembre — éphémère, se masque tout seul à partir du 1er janvier 2027.
+import BingoDecembre from "@/components/bingo-decembre/BingoDecembre";
+import ClocheBingo from "@/components/bingo-decembre/ClocheBingo";
+import { chargerBingoAccueil } from "@/lib/bingo-decembre-serveur";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +90,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   const weekStart = toLocalDateStr(monday);
   const weekEndStr = toLocalDateStr(weekEnd);
+
+  // 🎄 Bingo de décembre : lancé en parallèle du reste, null hors décembre.
+  const bingoPromesse = chargerBingoAccueil(admin, userId, fuseau);
 
   const [profile, completionsWithDates, activeProgrammes, allEventsRaw, seancesLogAll, programmesPourSerie] = await Promise.all([
     userId ? getUserProfile(userId) : Promise.resolve(null),
@@ -281,10 +288,12 @@ export default async function DashboardPage({ searchParams }: PageProps) {
     index: i + 1,
   }));
 
+  const bingo = await bingoPromesse;
+
   return (
     <div style={{ backgroundColor: "#0D0D0D", minHeight: "100vh", paddingBottom: 90 }}>
       {isPreview && <PreviewBanner name={firstName} />}
-      <AppHeader />
+      <AppHeader right={bingo ? <ClocheBingo /> : undefined} />
       {!isPreview && <PushSubscriber />}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
@@ -424,6 +433,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           seancesTotal={seancesPreSemaine}
           seancesDone={seancesTermineesSemaine}
         />
+
+        {/* ── 🎄 BINGO DE DÉCEMBRE (éphémère) ── */}
+        {bingo && <BingoDecembre etatInitial={bingo} prenom={firstName} lectureSeule={isPreview && process.env.NODE_ENV !== "development"} />}
 
         {/* ── TÂCHES ── */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "24px 16px 10px" }}>

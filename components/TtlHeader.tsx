@@ -11,6 +11,8 @@ interface HomeProps {
   freezes?: number;
   objectifEmoji?: string | null;
   objectifLabel?: string | null;
+  /** Bouton en haut à droite du bandeau (🎄 cloche du bingo de décembre, éphémère). */
+  right?: React.ReactNode;
 }
 
 interface PageProps {
@@ -36,7 +38,7 @@ export default function TtlHeader(props: TtlHeaderProps) {
             <Link href="/ttl/profil" style={{ color: "#fff", fontSize: 20, textDecoration: "none" }} aria-label="Profil">
               ⚙️
             </Link>
-          ) : undefined
+          ) : props.right
         }
       />
 

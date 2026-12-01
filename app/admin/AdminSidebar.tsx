@@ -12,6 +12,8 @@ const NAV = [
   { href: "/admin/modules",      icon: "📚", label: "Modules" },
   { href: "/admin/calendrier",   icon: "📅", label: "Calendrier" },
   { href: "/admin/equipe",       icon: "🤝", label: "Équipe & Accès" },
+  // 🎄 Éphémère : à retirer avec le reste du bingo (voir lib/bingo-decembre.ts).
+  { href: "/admin/bingo-decembre", icon: "🎄", label: "Bingo de décembre" },
 ];
 
 const COACH_NAV = [
