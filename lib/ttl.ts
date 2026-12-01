@@ -70,7 +70,7 @@ export const TTL_RECETTE_CALORIES: Record<TtlRecetteCategorie, number[]> = {
   repas: [400, 450, 500, 600],
   petit_dej: [400, 450, 500],
   collation: [200, 250, 300],
-  dessert: [100, 150, 600],
+  dessert: [100, 150],
 };
 
 /**
