@@ -1,8 +1,35 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { estCoque } from "@/lib/coque";
 
 const ADMIN_EMAIL = "mael.ld@hotmail.fr";
+
+// Temps maximal accordé à Supabase par appel. Vercel coupe le middleware à 25 s
+// et affiche « 504 délai d'invocation du middleware » : c'est arrivé le
+// 1er décembre 2026 (9h–9h37 à Nouméa), Supabase ne répondait plus et toutes
+// les clientes tombaient sur cette page. Au-delà de ce délai, on laisse passer
+// plutôt que de bloquer l'app entière.
+const DELAI_SUPABASE_MS = 4000;
+// La vérification de session, renouvellement compris (Supabase y réessaie seul
+// pendant 30 s si son serveur ne répond pas), ne doit jamais dépasser ceci.
+const DELAI_SESSION_MS = 8000;
+
+function fetchAvecDelai(input: RequestInfo | URL, init?: RequestInit) {
+  const controleur = new AbortController();
+  const minuteur = setTimeout(() => controleur.abort(), DELAI_SUPABASE_MS);
+  init?.signal?.addEventListener("abort", () => controleur.abort());
+  return fetch(input, { ...init, signal: controleur.signal }).finally(() => clearTimeout(minuteur));
+}
+
+/** Résout `null` si la promesse n'a pas abouti dans le délai. */
+function avantDelai<T>(promesse: Promise<T>, ms: number): Promise<T | null> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const delai = new Promise<null>((resolve) => {
+    minuteur = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([promesse.catch(() => null), delai]).finally(() => clearTimeout(minuteur));
+}
 
 // Routes accessibles sans session — vérifiées en premier, sans appel réseau
 const PUBLIC_PATHS = ["/login", "/auth/confirm", "/auth/set-password", "/acces-suspendu", "/inscription", "/ttl/bienvenue", "/confidentialite", "/cgu"];
@@ -54,6 +81,7 @@ export async function middleware(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: fetchAvecDelai },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -72,7 +100,26 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
+  // getClaims vérifie la signature du jeton sur place (clé publique gardée en
+  // mémoire) : pas d'aller-retour vers Supabase à chaque page, contrairement à
+  // getUser. Supabase n'est appelé que pour renouveler un jeton expiré.
+  const resultatSession = await avantDelai(supabase.auth.getClaims(), DELAI_SESSION_MS);
+
+  // Supabase injoignable ou trop lent : on ne sait pas qui est connecté, mais
+  // ce n'est pas une raison pour renvoyer la cliente vers la connexion ni pour
+  // bloquer. La page s'affiche, avec ses propres contrôles d'accès.
+  if (!resultatSession || (resultatSession.error && isAuthRetryableFetchError(resultatSession.error))) {
+    return NextResponse.next({ request });
+  }
+
+  const claims = resultatSession.data?.claims;
+  const user = claims?.sub
+    ? {
+        id: claims.sub,
+        email: claims.email as string | undefined,
+        user_metadata: (claims.user_metadata ?? {}) as { role?: string },
+      }
+    : null;
   const isAdmin = user?.email === ADMIN_EMAIL;
 
   function redirect(to: string) {
@@ -104,7 +151,7 @@ export async function middleware(request: NextRequest) {
   let role = "cliente";
   if (!isAdmin && NEEDS_ROLE.some((p) => pathname.startsWith(p))) {
     try {
-      const profileRes = await fetch(
+      const profileRes = await fetchAvecDelai(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/user_profiles?user_id=eq.${user.id}&select=statut,role,acces_app`,
         {
           headers: {
@@ -157,7 +204,7 @@ export async function middleware(request: NextRequest) {
   // session existe, pour ne jamais confondre les deux interfaces.
   if (!isAdmin && !isCoach && !isRoleAdmin && !isPreview && (pathname.startsWith("/dashboard") || pathname.startsWith("/ttl"))) {
     try {
-      const offreRes = await fetch(
+      const offreRes = await fetchAvecDelai(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/offres_clientes?user_id=eq.${user.id}&select=offre`,
         {
           headers: {
