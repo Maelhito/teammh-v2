@@ -298,7 +298,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       {isPreview && <PreviewBanner name={firstName} />}
       <AppHeader right={bingo ? <ClocheBingo /> : undefined} />
       {!isPreview && <PushSubscriber />}
-      {!isPreview && campagneAvisOuverte(fuseau, session?.user.created_at) && (
+      {!isPreview && campagneAvisOuverte(fuseau, userId) && (
         <AvisGooglePopup jour={aujourdhuiDans(fuseau)} />
       )}
 

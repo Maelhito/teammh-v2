@@ -8,8 +8,6 @@ import { GOOGLE_REVIEW_URL } from "@/lib/avis-google-campagne";
  *
  * - S'ouvre au plus une fois par jour (« Plus tard » le referme jusqu'au lendemain).
  * - Ne revient plus une fois que la cliente a cliqué sur le lien.
- * - Jamais pour une cliente qui a déjà répondu au badge avis Google J+60 :
- *   soit elle est déjà passée par Google, soit elle a dit que ça n'allait pas.
  */
 const CLE_CLIQUE = "avis_google_campagne_2026_12_clique";
 const CLE_JOUR = "avis_google_campagne_2026_12_vu_le";
@@ -21,19 +19,11 @@ export default function AvisGooglePopup({ jour }: { jour: string }) {
     try {
       if (localStorage.getItem(CLE_CLIQUE)) return;
       if (localStorage.getItem(CLE_JOUR) === jour) return;
+      localStorage.setItem(CLE_JOUR, jour);
     } catch {
       return;
     }
-    let annule = false;
-    fetch("/api/avis-google")
-      .then((r) => (r.ok ? r.json() : { responded: true }))
-      .then((d) => {
-        if (annule || d.responded) return;
-        try { localStorage.setItem(CLE_JOUR, jour); } catch {}
-        setVisible(true);
-      })
-      .catch(() => {});
-    return () => { annule = true; };
+    setVisible(true);
   }, [jour]);
 
   if (!visible) return null;

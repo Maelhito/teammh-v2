@@ -137,8 +137,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
       {isPreview && <PreviewBanner name={firstName} />}
       {!isPreview && <PushSubscriber />}
       {!isPreview && <TtlWelcomePopup firstName={firstName || "toi"} objectifLabel={ttlObjectifLabel(objectif)} premierModuleHref={premiereVisite && etapeSuivante ? etapeSuivante.href : null} />}
-      {/* Jamais en même temps que le pop-up de bienvenue : une nouvelle cliente n'a pas 8 jours d'ancienneté */}
-      {!isPreview && campagneAvisOuverte(fuseau, session?.user.created_at) && <AvisGooglePopup jour={aujourdhui} />}
+      {/* Pas par-dessus le pop-up de bienvenue d'une toute nouvelle cliente */}
+      {!isPreview && !premiereVisite && campagneAvisOuverte(fuseau, userId) && <AvisGooglePopup jour={aujourdhui} />}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
         <TtlHeader
