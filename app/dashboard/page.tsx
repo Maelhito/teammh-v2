@@ -10,6 +10,9 @@ import AppHeader from "@/components/AppHeader";
 import BottomNav from "@/components/BottomNav";
 import DashboardModules from "@/components/DashboardModules";
 import AvisGoogleCard from "@/components/AvisGoogleCard";
+// ⭐ Campagne avis Google — 3 jours, se coupe seule le 8 décembre 2026.
+import AvisGooglePopup from "@/components/AvisGooglePopup";
+import { campagneAvisOuverte } from "@/lib/avis-google-campagne";
 import SeancesAValider from "@/components/SeancesAValider";
 import { seancesAValider } from "@/lib/seance-demarrage";
 import PushSubscriber from "@/components/PushSubscriber";
@@ -295,6 +298,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       {isPreview && <PreviewBanner name={firstName} />}
       <AppHeader right={bingo ? <ClocheBingo /> : undefined} />
       {!isPreview && <PushSubscriber />}
+      {!isPreview && campagneAvisOuverte(fuseau, session?.user.created_at) && (
+        <AvisGooglePopup jour={aujourdhuiDans(fuseau)} />
+      )}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
 

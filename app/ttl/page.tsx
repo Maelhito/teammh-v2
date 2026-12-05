@@ -38,6 +38,9 @@ import BingoDecembre from "@/components/bingo-decembre/BingoDecembre";
 import ClocheBingo from "@/components/bingo-decembre/ClocheBingo";
 import { chargerBingoAccueil } from "@/lib/bingo-decembre-serveur";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+// ⭐ Campagne avis Google — 3 jours, se coupe seule le 8 décembre 2026.
+import AvisGooglePopup from "@/components/AvisGooglePopup";
+import { campagneAvisOuverte } from "@/lib/avis-google-campagne";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +137,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
       {isPreview && <PreviewBanner name={firstName} />}
       {!isPreview && <PushSubscriber />}
       {!isPreview && <TtlWelcomePopup firstName={firstName || "toi"} objectifLabel={ttlObjectifLabel(objectif)} premierModuleHref={premiereVisite && etapeSuivante ? etapeSuivante.href : null} />}
+      {/* Jamais en même temps que le pop-up de bienvenue : une nouvelle cliente n'a pas 8 jours d'ancienneté */}
+      {!isPreview && campagneAvisOuverte(fuseau, session?.user.created_at) && <AvisGooglePopup jour={aujourdhui} />}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
         <TtlHeader
