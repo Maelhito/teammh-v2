@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 const ADMIN_EMAIL = "mael.ld@hotmail.fr";
 
 // Routes accessibles sans session — vérifiées en premier, sans appel réseau
-const PUBLIC_PATHS = ["/login", "/auth/confirm", "/auth/set-password", "/acces-suspendu", "/inscription", "/ttl/bienvenue"];
+const PUBLIC_PATHS = ["/login", "/auth/confirm", "/auth/set-password", "/acces-suspendu", "/inscription", "/ttl/bienvenue",
+  // Connecteur Claude : protégé par ses propres jetons OAuth, pas par le cookie de session
+  "/api/mcp", "/.well-known", "/connecteur-claude"];
 
 // Routes protégées pour les clientes (vérification statut)
 const CLIENT_PROTECTED = ["/dashboard", "/profil", "/modules", "/calendrier", "/mesures"];
