@@ -125,20 +125,23 @@ export function formatQuantite(q: QuantiteCourse): string {
   return `${fr(q.quantite >= 20 ? Math.round(q.quantite / 5) * 5 : Math.round(q.quantite))} ml`;
 }
 
-export function texteQuantites(a: Article): string {
-  const parties = a.quantites.map(formatQuantite);
+/** Nombre de personnes qui mangent les repas de la semaine (en haut de la liste). */
+export const PERSONNES_MAX = 8;
+
+export function texteQuantites(a: Article, personnes = 1): string {
+  const parties = a.quantites.map((q) => formatQuantite({ ...q, quantite: q.quantite * personnes }));
   if (a.aGout) parties.push("à ton goût");
   return parties.join(" + ");
 }
 
 /** La liste en texte, pour l'envoyer par message. */
-export function listeEnTexte(articles: Article[], cochees: string[]): string {
-  const lignes: string[] = ["🛒 Ma liste de courses TTL"];
+export function listeEnTexte(articles: Article[], cochees: string[], personnes = 1): string {
+  const lignes: string[] = [`🛒 Ma liste de courses TTL${personnes > 1 ? ` · pour ${personnes} personnes` : ""}`];
   for (const r of RAYONS) {
     const duRayon = articles.filter((a) => a.rayon === r.id && !cochees.includes(a.cle));
     if (!duRayon.length) continue;
     lignes.push("", `${r.emoji} ${r.label}`);
-    for (const a of duRayon) lignes.push(`• ${a.nom} : ${texteQuantites(a)}`);
+    for (const a of duRayon) lignes.push(`• ${a.nom} : ${texteQuantites(a, personnes)}`);
   }
   return lignes.join("\n");
 }

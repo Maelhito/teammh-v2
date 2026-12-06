@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ttlColors } from "@/lib/ttl-theme";
-import { RAYONS, listeEnTexte, texteQuantites, type Article } from "@/lib/liste-courses";
+import { PERSONNES_MAX, RAYONS, listeEnTexte, texteQuantites, type Article } from "@/lib/liste-courses";
 import PleinEcran from "./PleinEcran";
 
 /**
@@ -14,6 +14,8 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
   const [articles, setArticles] = useState<Article[] | null>(null);
   const [cochees, setCochees] = useState<string[]>([]);
   const [nbRecettes, setNbRecettes] = useState(0);
+  const [personnes, setPersonnes] = useState(1);
+  const [sansIngredients, setSansIngredients] = useState<string[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const envoi = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -26,6 +28,8 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
         setArticles(d.articles ?? []);
         setCochees(d.cochees ?? []);
         setNbRecettes(d.nbRecettes ?? 0);
+        setPersonnes(d.personnes ?? 1);
+        setSansIngredients(d.sansIngredients ?? []);
       })
       .catch((e) => setErreur(e instanceof Error ? e.message : "Ta liste de courses n'a pas pu être chargée, réessaie."));
   }, []);
@@ -41,13 +45,21 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
     }, 400);
   }
 
+  function changerPersonnes(n: number) {
+    const v = Math.min(PERSONNES_MAX, Math.max(1, n));
+    setPersonnes(v);
+    fetch("/api/ttl/liste-courses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personnes: v }) })
+      .then((r) => { if (!r.ok) throw new Error(); })
+      .catch(() => setErreur("Le nombre de personnes n'a pas été enregistré. Vérifie ta connexion."));
+  }
+
   function basculer(cle: string) {
     enregistrer(cochees.includes(cle) ? cochees.filter((c) => c !== cle) : [...cochees, cle]);
   }
 
   async function partager() {
     if (!articles) return;
-    const texte = listeEnTexte(articles, cochees);
+    const texte = listeEnTexte(articles, cochees, personnes);
     try {
       if (navigator.share) await navigator.share({ text: texte });
       else {
@@ -74,9 +86,25 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
 
       {articles && total > 0 && (
         <>
+          {/* Pour toute la famille : les quantités sont multipliées par le nombre de personnes. */}
+          <div style={{ display: "flex", alignItems: "center", gap: 12, background: ttlColors.surface, border: `1px solid ${ttlColors.surfaceBorder}`, borderRadius: 16, padding: "12px 14px", marginBottom: 10 }}>
+            <span style={{ fontSize: 24 }}>👥</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="font-body" style={{ display: "block", color: ttlColors.text, fontSize: 14, fontWeight: 800 }}>Personnes qui mangent</span>
+              <span className="font-body" style={{ display: "block", color: ttlColors.muted, fontSize: 12, marginTop: 1 }}>Les quantités s&apos;adaptent toutes seules</span>
+            </span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button onClick={() => changerPersonnes(personnes - 1)} disabled={personnes <= 1} aria-label="Une personne de moins" style={{ ...stepper, opacity: personnes <= 1 ? 0.35 : 1 }}>−</button>
+              <span className="font-body" aria-live="polite" style={{ color: ttlColors.text, fontSize: 20, fontWeight: 800, minWidth: 22, textAlign: "center" }}>{personnes}</span>
+              <button onClick={() => changerPersonnes(personnes + 1)} disabled={personnes >= PERSONNES_MAX} aria-label="Une personne de plus" style={{ ...stepper, opacity: personnes >= PERSONNES_MAX ? 0.35 : 1 }}>+</button>
+            </span>
+          </div>
+
           <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "12px 14px", marginBottom: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <p className="font-body" style={{ color: ttlColors.text, fontSize: 14, fontWeight: 700, margin: 0 }}>Pour ta semaine · {nbRecettes} recette{nbRecettes > 1 ? "s" : ""}</p>
+              <p className="font-body" style={{ color: ttlColors.text, fontSize: 14, fontWeight: 700, margin: 0 }}>
+                Pour ta semaine · {nbRecettes} recette{nbRecettes > 1 ? "s" : ""}{personnes > 1 ? ` · ${personnes} pers.` : ""}
+              </p>
               <p className="font-body" style={{ color: ttlColors.text, fontSize: 14, fontWeight: 800, margin: 0 }}>{faits} / {total}</p>
             </div>
             <div style={{ height: 8, borderRadius: 8, background: ttlColors.veil, marginTop: 8, overflow: "hidden" }}>
@@ -98,6 +126,11 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
             )}
           </div>
           {message && <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12.5, margin: "4px 0 0" }}>{message}</p>}
+          {sansIngredients.length > 0 && (
+            <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12.5, margin: "10px 0 0", lineHeight: 1.45 }}>
+              ⚠️ Pas encore d&apos;ingrédients pour : {sansIngredients.join(", ")}. Regarde la recette pour les ajouter à ta liste.
+            </p>
+          )}
 
           {RAYONS.map((rayon) => {
             const duRayon = articles.filter((a) => a.rayon === rayon.id);
@@ -129,7 +162,7 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
                             {a.recettes.join(" · ")}
                           </span>
                         </span>
-                        <span style={{ flexShrink: 0, color: ttlColors.text, fontSize: 13.5, fontWeight: 800, textAlign: "right", maxWidth: 110 }}>{texteQuantites(a)}</span>
+                        <span style={{ flexShrink: 0, color: ttlColors.text, fontSize: 13.5, fontWeight: 800, textAlign: "right", maxWidth: 110 }}>{texteQuantites(a, personnes)}</span>
                       </button>
                     );
                   })}
@@ -142,3 +175,7 @@ export default function ListeCourses({ onClose }: { onClose: () => void }) {
     </PleinEcran>
   );
 }
+
+const stepper: React.CSSProperties = {
+  width: 36, height: 36, borderRadius: "50%", border: `1px solid ${ttlColors.cardBorder}`, background: ttlColors.card, color: ttlColors.text, fontSize: 20, fontWeight: 700, cursor: "pointer", lineHeight: 1,
+};

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ttlColors } from "@/lib/ttl-theme";
 import { categorieAvecGout, TTL_PLAN_CALORIES, TTL_RECETTE_CALORIES, TTL_RECETTE_CATEGORIE_LABELS, TTL_RECETTE_GOUT_LABELS } from "@/lib/ttl";
@@ -40,6 +40,11 @@ interface Ajout {
 const ONGLETS = ["Ma semaine", "Plans alimentaires", "Recettes", "Équivalences"] as const;
 const ONGLET_SEMAINE = 0, ONGLET_PLANS = 1, ONGLET_RECETTES = 2, ONGLET_EQUIVALENCES = 3;
 const CATEGORIE_ORDER = Object.keys(TTL_RECETTE_CATEGORIE_LABELS) as TtlRecetteCategorie[];
+
+/** « Œufs brouillés » → « oeufs brouilles » : la recherche ignore accents et majuscules. */
+function normaliser(s: string): string {
+  return s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
 
 function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
@@ -531,20 +536,30 @@ function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnule
     setGout("tout");
     setCalories("toutes");
     setOuverte(null);
+    setRecherche("");
   }, [creneauAjout?.id, ajout?.jour]); // eslint-disable-line react-hooks/exhaustive-deps
   const [gout, setGout] = useState<TtlRecetteGout | "tout">("tout");
   const [calories, setCalories] = useState<number | "toutes">("toutes");
+  // Ordre alphabétique : plus simple pour retrouver une recette.
+  const triees = useMemo(() => [...recettes].sort((a, b) => a.titre.localeCompare(b.titre, "fr", { sensitivity: "base" })), [recettes]);
+  const [recherche, setRecherche] = useState("");
   const [ouverte, setOuverte] = useState<number | null>(() => {
     if (!recetteInitiale) return null;
-    const index = recettes.filter((r) => r.categories.includes(recetteInitiale.categories[0])).findIndex((r) => r.id === recetteInitiale.id);
+    const index = triees.filter((r) => r.categories.includes(recetteInitiale.categories[0])).findIndex((r) => r.id === recetteInitiale.id);
     return index >= 0 ? index : null;
   });
 
-  const avecGout = categorieAvecGout(categorie);
-  const filtrees = recettes.filter((r) =>
-    r.categories.includes(categorie)
-    && (!avecGout || gout === "tout" || r.gout === gout)
-    && (calories === "toutes" || r.calories === calories));
+  // Recherche : tous les mots tapés doivent être dans le nom (sans tenir compte des accents).
+  // Hors « Ma semaine », elle cherche dans toutes les catégories.
+  const mots = normaliser(recherche).split(" ").filter(Boolean);
+  const enRecherche = mots.length > 0;
+  const avecGout = categorieAvecGout(categorie) && !(enRecherche && !ajout);
+  const filtrees = enRecherche
+    ? triees.filter((r) => (ajout ? r.categories.includes(categorie) : true) && mots.every((m) => normaliser(r.titre).includes(m)))
+    : triees.filter((r) =>
+      r.categories.includes(categorie)
+      && (!avecGout || gout === "tout" || r.gout === gout)
+      && (calories === "toutes" || r.calories === calories));
 
   return (
     <div>
@@ -562,8 +577,33 @@ function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnule
         </div>
       )}
 
+      <div style={{ position: "relative", marginBottom: 10 }}>
+        <span aria-hidden style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", fontSize: 15, opacity: 0.6 }}>🔍</span>
+        <input
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          value={recherche}
+          onChange={(e) => { setRecherche(e.target.value); setOuverte(null); }}
+          placeholder={ajout && creneauAjout ? `Rechercher ${creneauAjout.court}` : "Rechercher une recette (ex. muffin)"}
+          aria-label="Rechercher une recette"
+          className="font-body"
+          // 16 px : en dessous, Safari zoome toute la page au toucher du champ.
+          style={{ width: "100%", boxSizing: "border-box", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 14, padding: "12px 40px 12px 38px", color: ttlColors.text, fontSize: 16, outline: "none", WebkitAppearance: "none" }}
+        />
+        {recherche && (
+          <button onClick={() => { setRecherche(""); setOuverte(null); }} aria-label="Effacer la recherche" style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 28, height: 28, borderRadius: "50%", border: "none", background: ttlColors.control, color: ttlColors.text, fontSize: 13, cursor: "pointer" }}>✕</button>
+        )}
+      </div>
+      {enRecherche && (
+        <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12.5, margin: "0 0 12px" }}>
+          {filtrees.length} recette{filtrees.length > 1 ? "s" : ""} pour « {recherche.trim()} »
+        </p>
+      )}
+
       {/* 2 × 2 : sur 4 colonnes, « Petit-déjeuner » se coupait en deux lignes sur téléphone. */}
-      {!ajout && (
+      {!ajout && !enRecherche && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 6, marginBottom: 10 }}>
         {CATEGORIE_ORDER.map((c) => {
           const actif = categorie === c;
@@ -595,12 +635,14 @@ function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnule
         </div>
       )}
 
+      {!enRecherche && (
       <div className="ttl-alim-slider" style={{ display: "flex", gap: 8, marginBottom: 16, overflowX: "auto", scrollbarWidth: "none" }}>
         <TtlFilterChip active={calories === "toutes"} onClick={() => setCalories("toutes")}>Toutes</TtlFilterChip>
         {TTL_RECETTE_CALORIES[categorie].map((k) => (
           <TtlFilterChip key={k} active={calories === k} onClick={() => setCalories(k)}>{k} kcal</TtlFilterChip>
         ))}
       </div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12, ...protegeStyle }}>
         {filtrees.map((r, i) => (
@@ -624,7 +666,8 @@ function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnule
             >
               🔍 Agrandir
             </span>
-            {ajout && r.calories != null && (
+            {/* Les calories distinguent deux recettes du même nom (portions de plans différents). */}
+            {(ajout || enRecherche) && r.calories != null && (
               <span className="font-body" style={{ position: "absolute", left: 10, top: 10, background: "rgba(0,0,0,0.72)", color: "#fff", fontSize: 12.5, fontWeight: 800, padding: "5px 10px", borderRadius: 20, pointerEvents: "none" }}>
                 {formatKcal(r.calories)}
               </span>
@@ -644,12 +687,12 @@ function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnule
       </div>
 
       {filtrees.length === 0 && (
-        <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13 }}>Aucune recette ici pour l&apos;instant.</p>
+        <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13 }}>{enRecherche ? "Aucune recette ne correspond : essaie un autre mot." : "Aucune recette ici pour l'instant."}</p>
       )}
 
       {ouverte !== null && filtrees.length > 0 && (
         <LecteurPages
-          titre={[TTL_RECETTE_CATEGORIE_LABELS[categorie], avecGout && gout !== "tout" ? TTL_RECETTE_GOUT_LABELS[gout] : null, calories !== "toutes" ? `${calories} kcal` : null].filter(Boolean).join(" · ")}
+          titre={enRecherche ? `Recherche « ${recherche.trim()} »` : [TTL_RECETTE_CATEGORIE_LABELS[categorie], avecGout && gout !== "tout" ? TTL_RECETTE_GOUT_LABELS[gout] : null, calories !== "toutes" ? `${calories} kcal` : null].filter(Boolean).join(" · ")}
           libelle="Recette"
           pages={filtrees.map((r) => r.photo_url)}
           depart={Math.min(ouverte, filtrees.length - 1)}
