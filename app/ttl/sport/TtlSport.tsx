@@ -3,16 +3,19 @@
 import { useState } from "react";
 import { ttlColors } from "@/lib/ttl-theme";
 import type { TtlProgramme, TtlProgrammeVideo, TtlSeanceProgress } from "@/lib/ttl";
-import { TtlFilterChip, TtlRowCard } from "@/components/TtlUI";
+import { TtlRowCard } from "@/components/TtlUI";
 import TtlVideoModal from "@/components/TtlVideoModal";
 import TtlCelebration from "@/components/TtlCelebration";
 
 interface Props {
-  current: TtlProgramme | null;
-  previous: TtlProgramme[];
-  future: TtlProgramme[];
+  /** Tous les programmes débloqués par l'avancement dans l'abonnement (mois écoulé <= mois actuel). */
+  unlocked: TtlProgramme[];
+  /** Programmes pas encore débloqués (mois à venir). */
+  locked: TtlProgramme[];
+  programmeDuMoisId: string | null;
+  /** Programme que la cliente suit dans ses semaines au chargement (programme actif, ou programme du mois à défaut). */
+  initialActiveId: string | null;
   seancesProgress: TtlSeanceProgress[];
-  initialSemaine: number;
 }
 
 const SEMAINES = [1, 2, 3, 4];
@@ -21,13 +24,44 @@ function progressKey(videoId: string, semaine: number) {
   return `${videoId}:${semaine}`;
 }
 
-export default function TtlSport({ current, previous, future, seancesProgress, initialSemaine }: Props) {
-  const [semaine, setSemaine] = useState(initialSemaine);
+export default function TtlSport({ unlocked, locked, programmeDuMoisId, initialActiveId, seancesProgress }: Props) {
+  // On arrive toujours sur la semaine 1, quelle que soit la date : l'avancement
+  // se lit sur le contour vert des semaines, pas sur un saut automatique.
+  const [semaine, setSemaine] = useState(1);
+  const [activeId, setActiveId] = useState(initialActiveId);
+  const [startingId, setStartingId] = useState<string | null>(null);
   const [validated, setValidated] = useState(() => new Set(seancesProgress.map((p) => progressKey(p.video_id, p.semaine))));
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<string | null>(null);
   const [openMonth, setOpenMonth] = useState<string | null>(null);
   const [openSeanceVideo, setOpenSeanceVideo] = useState<TtlProgrammeVideo | null>(null);
+
+  const programmeDuMois = unlocked.find((p) => p.id === programmeDuMoisId) ?? null;
+  const active = unlocked.find((p) => p.id === activeId) ?? programmeDuMois;
+  // Tout ce qui est débloqué et pas actuellement suivi : les programmes "à la carte" à démarrer.
+  const alaCarte = unlocked.filter((p) => p.id !== active?.id);
+
+  function isSemaineValidee(programme: TtlProgramme, s: number) {
+    return programme.videos.length > 0 && programme.videos.every((v) => validated.has(progressKey(v.id, s)));
+  }
+
+  async function handleStart(programmeId: string) {
+    setStartingId(programmeId);
+    try {
+      const res = await fetch("/api/ttl/programme-actif", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ programmeId }),
+      });
+      if (res.ok) {
+        setActiveId(programmeId);
+        setSemaine(1);
+        setOpenMonth(null);
+      }
+    } finally {
+      setStartingId(null);
+    }
+  }
 
   async function handleValidate(videoId: string) {
     const key = progressKey(videoId, semaine);
@@ -64,39 +98,73 @@ export default function TtlSport({ current, previous, future, seancesProgress, i
 
   return (
     <div style={{ padding: "20px 20px 100px" }}>
-      {current?.cover_url && (
+      {programmeDuMois?.cover_url && (
         <div
           style={{
             position: "relative", width: "100%", height: 156, borderRadius: 18, overflow: "hidden", marginBottom: 16,
-            backgroundImage: `url(${current.cover_url})`, backgroundSize: "cover", backgroundPosition: "center",
+            backgroundImage: `url(${programmeDuMois.cover_url})`, backgroundSize: "cover", backgroundPosition: "center",
           }}
         >
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.8) 100%)" }} />
           <div style={{ position: "absolute", left: 16, right: 16, bottom: 14 }}>
             <p className="font-body" style={{ color: ttlColors.redBright, fontSize: 10, fontWeight: 700, letterSpacing: "1.5px", margin: "0 0 4px" }}>
-              EN COURS
+              PROGRAMME DU MOIS
             </p>
             <p className="font-body" style={{ color: "#fff", fontSize: 19, fontWeight: 700, margin: 0, lineHeight: 1.2, textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>
-              {current.titre || "Programme"}
+              {programmeDuMois.titre || "Programme"}
             </p>
           </div>
         </div>
       )}
+      {programmeDuMois && !programmeDuMois.cover_url && (
+        <p className="font-body" style={{ color: ttlColors.redBright, fontSize: 11, fontWeight: 700, letterSpacing: "1px", margin: "0 0 10px" }}>
+          PROGRAMME DU MOIS · {(programmeDuMois.titre || "Programme").toUpperCase()}
+        </p>
+      )}
+
+      {active && active.id !== programmeDuMois?.id && (
+        <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12, margin: "0 0 14px" }}>
+          Tu suis actuellement <span style={{ color: "#fff", fontWeight: 600 }}>{active.titre || "un autre programme"}</span>.
+        </p>
+      )}
+
+      {active?.description && (
+        <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13, lineHeight: 1.4, margin: "0 0 16px" }}>
+          {active.description}
+        </p>
+      )}
 
       <div style={{ display: "flex", gap: 8, marginBottom: 16, overflowX: "auto", paddingBottom: 4 }}>
-        {SEMAINES.map((s) => (
-          <TtlFilterChip key={s} active={semaine === s} onClick={() => setSemaine(s)}>Semaine {s}</TtlFilterChip>
-        ))}
+        {SEMAINES.map((s) => {
+          const isActive = semaine === s;
+          const isDone = active ? isSemaineValidee(active, s) : false;
+          return (
+            <button
+              key={s}
+              onClick={() => setSemaine(s)}
+              className="font-body"
+              style={{
+                background: isActive ? ttlColors.red : ttlColors.card,
+                border: `2px solid ${isActive ? ttlColors.red : isDone ? ttlColors.green : ttlColors.cardBorder}`,
+                color: isActive ? "#fff" : isDone ? ttlColors.green : ttlColors.muted,
+                fontSize: 12,
+                fontWeight: isActive || isDone ? 700 : 400,
+                padding: "7px 14px",
+                borderRadius: 20,
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+                cursor: "pointer",
+              }}
+            >
+              {isDone ? "✓ " : ""}Semaine {s}
+            </button>
+          );
+        })}
       </div>
 
-      {current ? (
+      {active ? (
         <>
-          {!current.cover_url && (
-            <p className="font-body" style={{ color: ttlColors.redBright, fontSize: 11, fontWeight: 700, letterSpacing: "1px", margin: "0 0 10px" }}>
-              EN COURS · {(current.titre || "Programme").toUpperCase()}
-            </p>
-          )}
-          {current.videos.map((v) => {
+          {active.videos.map((v) => {
             const key = progressKey(v.id, semaine);
             return (
               <TtlSeanceCard
@@ -110,7 +178,7 @@ export default function TtlSport({ current, previous, future, seancesProgress, i
               />
             );
           })}
-          {current.videos.length === 0 && (
+          {active.videos.length === 0 && (
             <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13 }}>Vidéos à venir.</p>
           )}
         </>
@@ -118,21 +186,41 @@ export default function TtlSport({ current, previous, future, seancesProgress, i
         <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13 }}>Aucun programme disponible pour l&apos;instant.</p>
       )}
 
-      {previous.length > 0 && (
+      {alaCarte.length > 0 && (
         <>
-          <p className="font-body" style={{ color: "#fff", fontSize: 13, fontWeight: 700, letterSpacing: "0.05em", margin: "22px 0 10px" }}>PROGRAMMES PRÉCÉDENTS</p>
-          {previous.map((p) => {
+          <p className="font-body" style={{ color: "#fff", fontSize: 13, fontWeight: 700, letterSpacing: "0.05em", margin: "22px 0 10px" }}>PROGRAMMES À LA CARTE</p>
+          {alaCarte.map((p) => {
             const isOpen = openMonth === p.id;
             return (
               <div key={p.id} style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, overflow: "hidden", marginBottom: 10 }}>
-                <button
-                  onClick={() => setOpenMonth(isOpen ? null : p.id)}
-                  className="font-body"
-                  style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", background: "none", border: "none", cursor: "pointer", color: "#fff", fontSize: "13px", fontWeight: 600 }}
-                >
-                  {p.titre || "Programme"}
-                  <span style={{ color: ttlColors.muted, fontSize: 12 }}>{isOpen ? "▲" : "▼"}</span>
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px" }}>
+                  <button
+                    onClick={() => setOpenMonth(isOpen ? null : p.id)}
+                    className="font-body"
+                    style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, background: "none", border: "none", cursor: "pointer", color: "#fff", textAlign: "left" }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{p.titre || "Programme"}</span>
+                    {p.description && (
+                      <span style={{ fontSize: 11, color: ttlColors.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
+                        {p.description}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => handleStart(p.id)}
+                    disabled={startingId === p.id}
+                    className="font-body"
+                    style={{ padding: "8px 12px", background: ttlColors.red, border: "none", borderRadius: 10, color: "#fff", fontSize: 12, fontWeight: 700, cursor: startingId === p.id ? "not-allowed" : "pointer", whiteSpace: "nowrap", flexShrink: 0 }}
+                  >
+                    {startingId === p.id ? "..." : "Démarrer"}
+                  </button>
+                  <button
+                    onClick={() => setOpenMonth(isOpen ? null : p.id)}
+                    style={{ background: "none", border: "none", color: ttlColors.muted, fontSize: 12, cursor: "pointer", padding: 4, flexShrink: 0 }}
+                  >
+                    {isOpen ? "▲" : "▼"}
+                  </button>
+                </div>
                 {isOpen && (
                   <div style={{ padding: "0 12px 12px" }}>
                     {p.videos.map((v) => (
@@ -147,10 +235,10 @@ export default function TtlSport({ current, previous, future, seancesProgress, i
         </>
       )}
 
-      {future.length > 0 && (
+      {locked.length > 0 && (
         <>
           <p className="font-body" style={{ color: ttlColors.muted, fontSize: 13, fontWeight: 700, letterSpacing: "0.05em", margin: "22px 0 10px" }}>À VENIR</p>
-          {future.map((p) => (
+          {locked.map((p) => (
             <TtlRowCard
               key={p.id}
               thumbEmoji="🔒"

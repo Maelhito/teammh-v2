@@ -36,7 +36,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   if (!(await requireAdmin())) return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
 
-  const { titre, cover_url } = await request.json();
+  const { titre, cover_url, description } = await request.json();
   const nom = typeof titre === "string" ? titre.trim() : "";
   if (!nom) return NextResponse.json({ error: "Le nom du programme est requis" }, { status: 400 });
 
@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
       numero_mois: numeroMois,
       titre: nom.slice(0, 200),
       cover_url: cover_url ? String(cover_url).slice(0, 500) : null,
+      description: typeof description === "string" && description.trim() ? description.trim().slice(0, 500) : null,
     })
     .select()
     .single();
@@ -76,10 +77,10 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   if (!(await requireAdmin())) return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
 
-  const { id, titre, cover_url } = await request.json();
+  const { id, titre, cover_url, description } = await request.json();
   if (!id) return NextResponse.json({ error: "id requis" }, { status: 400 });
 
-  const patch: { titre?: string; cover_url?: string | null } = {};
+  const patch: { titre?: string; cover_url?: string | null; description?: string | null } = {};
   if (typeof titre === "string") {
     const nom = titre.trim();
     if (!nom) return NextResponse.json({ error: "Le nom du programme est requis" }, { status: 400 });
@@ -87,6 +88,10 @@ export async function PATCH(request: NextRequest) {
   }
   // cover_url === null efface la couverture, undefined la laisse telle quelle.
   if (cover_url !== undefined) patch.cover_url = cover_url ? String(cover_url).slice(0, 500) : null;
+  // Idem pour description === null (l'efface) vs undefined (ne touche pas).
+  if (description !== undefined) {
+    patch.description = typeof description === "string" && description.trim() ? description.trim().slice(0, 500) : null;
+  }
 
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "Rien à modifier" }, { status: 400 });

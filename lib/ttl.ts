@@ -34,6 +34,8 @@ export interface TtlProgramme {
   id: string;
   numero_mois: number;
   titre: string | null;
+  /** Quelques lignes écrites par le coach : ce que le programme fait travailler. */
+  description: string | null;
   /** Couverture du programme entier, affichée en tête de la partie Sport. */
   cover_url: string | null;
   videos: TtlProgrammeVideo[];
@@ -187,6 +189,20 @@ export async function getSeancesProgress(userId: string): Promise<TtlSeanceProgr
     .select("video_id, semaine")
     .eq("user_id", userId);
   return data ?? [];
+}
+
+/**
+ * Programme que la cliente suit dans ses semaines. Vide tant qu'elle n'a rien
+ * démarré : dans ce cas c'est le programme du mois qui s'affiche.
+ */
+export async function getProgrammeActifId(userId: string): Promise<string | null> {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin
+    .from("ttl_programme_actif")
+    .select("programme_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data?.programme_id ?? null;
 }
 
 export async function getObjectif(userId: string): Promise<string | null> {

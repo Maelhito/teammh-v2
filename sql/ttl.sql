@@ -259,3 +259,24 @@ ALTER TABLE offres_clientes
 
 ALTER TABLE ttl_programmes
   ADD COLUMN IF NOT EXISTS cover_url TEXT;
+
+-- ============================================================
+-- MIGRATION 11 — programmes à la carte.
+-- 1. Une description courte par programme, écrite côté coach et
+--    lue par la cliente avant de démarrer le programme.
+-- 2. Le programme que la cliente suit réellement dans ses semaines.
+--    Par défaut c'est le programme du mois ; dès qu'elle démarre un
+--    programme à la carte, c'est celui-là qui s'affiche.
+-- À exécuter après les blocs précédents.
+-- ============================================================
+
+ALTER TABLE ttl_programmes
+  ADD COLUMN IF NOT EXISTS description TEXT;
+
+CREATE TABLE IF NOT EXISTS ttl_programme_actif (
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
+  programme_id UUID REFERENCES ttl_programmes(id) ON DELETE CASCADE NOT NULL,
+  started_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE ttl_programme_actif ENABLE ROW LEVEL SECURITY;

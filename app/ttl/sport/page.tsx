@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getEffectiveUser } from "@/lib/preview";
 import { requireTtlAccess } from "@/lib/ttl-access";
-import { getProgrammes, computeCurrentNumeroMois, computeCurrentSemaine, getSeancesProgress } from "@/lib/ttl";
+import { getProgrammes, computeCurrentNumeroMois, getSeancesProgress, getProgrammeActifId } from "@/lib/ttl";
 import TtlHeader from "@/components/TtlHeader";
 import TtlBottomNav from "@/components/TtlBottomNav";
 import PreviewBanner from "@/components/PreviewBanner";
@@ -16,18 +16,19 @@ export default async function TtlSportPage() {
 
   const offre = await requireTtlAccess(userId, isPreview);
 
-  const [programmes, seancesProgress] = await Promise.all([
+  const [programmes, seancesProgress, programmeActifId] = await Promise.all([
     getProgrammes(),
     userId ? getSeancesProgress(userId) : Promise.resolve([]),
+    userId ? getProgrammeActifId(userId) : Promise.resolve(null),
   ]);
 
   const currentNumeroMois = offre?.date_debut ? computeCurrentNumeroMois(offre.date_debut) : 1;
-  const currentSemaine = offre?.date_debut ? computeCurrentSemaine(offre.date_debut) : 1;
   const sorted = [...programmes].sort((a, b) => a.numero_mois - b.numero_mois);
-  const reached = sorted.filter((p) => p.numero_mois <= currentNumeroMois);
-  const current = reached[reached.length - 1] ?? null;
-  const previous = reached.slice(0, -1).reverse();
-  const future = sorted.filter((p) => p.numero_mois > currentNumeroMois);
+  // Le "programme du mois" : celui débloqué par l'avancement dans l'abonnement.
+  // Il s'affiche toujours en tête, que la cliente l'ait démarré ou non.
+  const unlocked = sorted.filter((p) => p.numero_mois <= currentNumeroMois);
+  const programmeDuMois = unlocked[unlocked.length - 1] ?? null;
+  const locked = sorted.filter((p) => p.numero_mois > currentNumeroMois);
 
   return (
     <div style={{ backgroundColor: "#0D0D0D", minHeight: "100vh", paddingBottom: 100 }}>
@@ -37,11 +38,11 @@ export default async function TtlSportPage() {
         <TtlHeader variant="page" title="Sport" subtitle="Ton programme du mois, semaine par semaine" />
 
         <TtlSport
-          current={current}
-          previous={previous}
-          future={future}
+          unlocked={unlocked}
+          locked={locked}
+          programmeDuMoisId={programmeDuMois?.id ?? null}
+          initialActiveId={programmeActifId ?? programmeDuMois?.id ?? null}
           seancesProgress={seancesProgress}
-          initialSemaine={currentSemaine}
         />
       </div>
 

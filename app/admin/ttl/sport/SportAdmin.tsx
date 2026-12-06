@@ -19,6 +19,7 @@ interface Programme {
   id: string;
   numero_mois: number;
   titre: string | null;
+  description: string | null;
   cover_url: string | null;
   videos: Video[];
 }
@@ -36,9 +37,12 @@ export default function SportAdmin() {
   const [error, setError] = useState<string | null>(null);
 
   const [nomProgramme, setNomProgramme] = useState("");
+  const [descriptionProgramme, setDescriptionProgramme] = useState("");
   const [coverProgramme, setCoverProgramme] = useState<{ url: string; name: string } | null>(null);
   const [programmeVersion, setProgrammeVersion] = useState(0);
   const [savingProgramme, setSavingProgramme] = useState(false);
+  const [descriptionDrafts, setDescriptionDrafts] = useState<Record<string, string>>({});
+  const [savingDescription, setSavingDescription] = useState<string | null>(null);
 
   const [videoForms, setVideoForms] = useState<Record<string, VideoForm>>({});
   const [formVersion, setFormVersion] = useState<Record<string, number>>({});
@@ -97,16 +101,39 @@ export default function SportAdmin() {
       const res = await fetch("/api/admin/ttl/programmes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titre: nomProgramme.trim(), cover_url: coverProgramme?.url ?? null }),
+        body: JSON.stringify({ titre: nomProgramme.trim(), description: descriptionProgramme.trim() || null, cover_url: coverProgramme?.url ?? null }),
       });
       const d = await res.json();
       if (!res.ok) { setError(d.error ?? "Erreur"); return; }
       setProgrammes((prev) => [...prev, { ...d.programme, videos: [] }].sort((a, b) => a.numero_mois - b.numero_mois));
       setNomProgramme("");
+      setDescriptionProgramme("");
       setCoverProgramme(null);
       setProgrammeVersion((v) => v + 1);
     } finally {
       setSavingProgramme(false);
+    }
+  }
+
+  function getDescriptionDraft(programme: Programme) {
+    return descriptionDrafts[programme.id] ?? programme.description ?? "";
+  }
+
+  async function handleSaveDescription(id: string) {
+    const description = (descriptionDrafts[id] ?? "").trim();
+    setSavingDescription(id);
+    try {
+      const res = await fetch("/api/admin/ttl/programmes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, description: description || null }),
+      });
+      const d = await res.json();
+      if (!res.ok) { setError(d.error ?? "Erreur"); return; }
+      setProgrammes((prev) => prev.map((p) => p.id === id ? { ...p, description: d.programme.description } : p));
+      setDescriptionDrafts((prev) => { const next = { ...prev }; delete next[id]; return next; });
+    } finally {
+      setSavingDescription(null);
     }
   }
 
@@ -193,6 +220,13 @@ export default function SportAdmin() {
             {savingProgramme ? "..." : "+ Programme"}
           </button>
         </div>
+        <textarea
+          placeholder="Description courte (ex: renforcement complet du corps sur 4 semaines, sans matériel)"
+          value={descriptionProgramme}
+          onChange={(e) => setDescriptionProgramme(e.target.value)}
+          rows={2}
+          style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+        />
         <FileUploadButton
           bucket="ttl-images"
           accept="image/*"
@@ -238,6 +272,28 @@ export default function SportAdmin() {
                     </div>
                   </div>
                   <button onClick={() => handleDeleteProgramme(p.id)} style={btnGhost}>Supprimer</button>
+                </div>
+
+                <div style={{ marginBottom: 14 }}>
+                  <label style={{ display: "block", fontSize: 11, color: "var(--admin-text-muted)", marginBottom: 6, letterSpacing: "0.04em" }}>
+                    DESCRIPTION (visible par la cliente)
+                  </label>
+                  <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                    <textarea
+                      placeholder="Ex: renforcement complet du corps sur 4 semaines, sans matériel"
+                      value={getDescriptionDraft(p)}
+                      onChange={(e) => setDescriptionDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                      rows={2}
+                      style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+                    />
+                    <button
+                      onClick={() => handleSaveDescription(p.id)}
+                      disabled={savingDescription === p.id || getDescriptionDraft(p) === (p.description ?? "")}
+                      style={btnGhost}
+                    >
+                      {savingDescription === p.id ? "..." : "Enregistrer"}
+                    </button>
+                  </div>
                 </div>
 
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginBottom: 14 }}>
