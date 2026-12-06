@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ANGLES, type Angle, type PhotoProgression } from "@/lib/mesures";
+import { MESURES_PALETTES, type MesuresVariante } from "@/lib/mesures-theme";
 
 function labelDate(iso: string) {
   return new Date(iso + "T00:00:00").toLocaleDateString("fr-FR", {
@@ -9,7 +10,8 @@ function labelDate(iso: string) {
   });
 }
 
-export default function PhotosSection() {
+export default function PhotosSection({ variante = "ttm" }: { variante?: MesuresVariante }) {
+  const P = MESURES_PALETTES[variante];
   const [photos, setPhotos] = useState<PhotoProgression[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -74,17 +76,17 @@ export default function PhotosSection() {
   const comparaisonPossible = pourAngle.length >= 2 && avant && apres && avant.id !== apres.id;
 
   const carte: React.CSSProperties = {
-    backgroundColor: "#111111",
-    border: "1px solid #1a1a1a",
+    backgroundColor: P.carte,
+    border: `1px solid ${P.carteBordure}`,
     borderRadius: 16,
     padding: "16px 18px",
   };
   const selectStyle: React.CSSProperties = {
-    backgroundColor: "#0D0D0D",
-    border: "1px solid #262626",
+    backgroundColor: P.champ,
+    border: `1px solid ${P.champBordure}`,
     borderRadius: 8,
     padding: "7px 10px",
-    color: "#F5F5F0",
+    color: P.texte,
     fontSize: "0.78rem",
     outline: "none",
     fontFamily: "inherit",
@@ -94,10 +96,10 @@ export default function PhotosSection() {
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {/* Ajout */}
       <div style={carte}>
-        <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: "#F5F5F0", margin: "0 0 4px" }}>
+        <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: P.texte, margin: "0 0 4px" }}>
           Ajouter des photos
         </p>
-        <p className="font-body" style={{ fontSize: "0.72rem", color: "#6B7280", margin: "0 0 12px", lineHeight: 1.45 }}>
+        <p className="font-body" style={{ fontSize: "0.72rem", color: P.texteFaible, margin: "0 0 12px", lineHeight: 1.45 }}>
           Quand tu veux, dans les mêmes conditions (même lumière, même tenue). Tes photos sont privées :
           seules toi et ton coach pouvez les voir.
         </p>
@@ -123,9 +125,9 @@ export default function PhotosSection() {
                   width: "100%",
                   padding: "12px 0",
                   borderRadius: 10,
-                  border: "1px dashed #333",
-                  backgroundColor: "#0D0D0D",
-                  color: uploading === angle ? "#F59E0B" : "#9CA3AF",
+                  border: `1px dashed ${P.champBordure}`,
+                  backgroundColor: P.champ,
+                  color: uploading === angle ? P.envoiEnCours : P.texteDoux,
                   fontSize: "0.76rem",
                   fontWeight: 700,
                   cursor: uploading ? "not-allowed" : "pointer",
@@ -139,7 +141,7 @@ export default function PhotosSection() {
         </div>
 
         {msg && (
-          <p style={{ fontSize: "0.75rem", margin: "10px 0 0", color: msg.type === "ok" ? "#4ADE80" : "#F87171" }}>
+          <p style={{ fontSize: "0.75rem", margin: "10px 0 0", color: msg.type === "ok" ? P.ok : P.erreur }}>
             {msg.text}
           </p>
         )}
@@ -149,18 +151,18 @@ export default function PhotosSection() {
       {photos.length > 0 && (
         <div style={carte}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
-            <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: "#F5F5F0", margin: 0 }}>
+            <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: P.texte, margin: 0 }}>
               Avant / après
             </p>
             <select value={angleCompare} onChange={(e) => { setAngleCompare(e.target.value as Angle); setAvantId(""); setApresId(""); }} style={selectStyle}>
               {ANGLES.map(({ angle, label }) => (
-                <option key={angle} value={angle} style={{ backgroundColor: "#1A1A1A" }}>{label}</option>
+                <option key={angle} value={angle} style={{ backgroundColor: P.optionFond }}>{label}</option>
               ))}
             </select>
           </div>
 
           {!comparaisonPossible ? (
-            <p style={{ fontSize: "0.76rem", color: "#6B7280", margin: 0, textAlign: "center", padding: "16px 0" }}>
+            <p style={{ fontSize: "0.76rem", color: P.texteFaible, margin: 0, textAlign: "center", padding: "16px 0" }}>
               Il faut au moins 2 photos « {ANGLES.find((a) => a.angle === angleCompare)?.label} » prises à des dates différentes.
             </p>
           ) : (
@@ -169,18 +171,18 @@ export default function PhotosSection() {
                 {[{ p: avant, titre: "Avant", set: setAvantId, val: avant.id },
                   { p: apres, titre: "Après", set: setApresId, val: apres.id }].map(({ p, titre, set, val }) => (
                   <div key={titre}>
-                    <p style={{ fontSize: "0.68rem", color: "#6B7280", margin: "0 0 6px", fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase" }}>
+                    <p style={{ fontSize: "0.68rem", color: P.texteFaible, margin: "0 0 6px", fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase" }}>
                       {titre}
                     </p>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={p.url}
                       alt={`${titre} — ${labelDate(p.date)}`}
-                      style={{ width: "100%", borderRadius: 10, display: "block", backgroundColor: "#0D0D0D" }}
+                      style={{ width: "100%", borderRadius: 10, display: "block", backgroundColor: P.champ }}
                     />
                     <select value={val} onChange={(e) => set(e.target.value)} style={{ ...selectStyle, width: "100%", marginTop: 6, fontSize: "0.7rem" }}>
                       {pourAngle.map((ph) => (
-                        <option key={ph.id} value={ph.id} style={{ backgroundColor: "#1A1A1A" }}>{labelDate(ph.date)}</option>
+                        <option key={ph.id} value={ph.id} style={{ backgroundColor: P.optionFond }}>{labelDate(ph.date)}</option>
                       ))}
                     </select>
                   </div>
@@ -193,23 +195,23 @@ export default function PhotosSection() {
 
       {/* Galerie */}
       {loading ? (
-        <div style={{ ...carte, textAlign: "center", color: "#6B7280", fontSize: "0.8rem" }}>Chargement…</div>
+        <div style={{ ...carte, textAlign: "center", color: P.texteFaible, fontSize: "0.8rem" }}>Chargement…</div>
       ) : photos.length === 0 ? (
-        <div style={{ ...carte, textAlign: "center", color: "#6B7280", fontSize: "0.8rem" }}>
+        <div style={{ ...carte, textAlign: "center", color: P.texteFaible, fontSize: "0.8rem" }}>
           Aucune photo pour l&apos;instant.
         </div>
       ) : (
         <div style={carte}>
-          <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: "#F5F5F0", margin: "0 0 12px" }}>
-            Toutes mes photos <span style={{ color: "#6B7280", fontWeight: 400 }}>({photos.length})</span>
+          <p className="font-body" style={{ fontSize: "0.82rem", fontWeight: 700, color: P.texte, margin: "0 0 12px" }}>
+            Toutes mes photos <span style={{ color: P.texteFaible, fontWeight: 400 }}>({photos.length})</span>
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
             {[...photos].reverse().map((p) => (
               <div key={p.id} style={{ position: "relative" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.url} alt={`${p.angle} ${labelDate(p.date)}`}
-                  style={{ width: "100%", aspectRatio: "3/4", objectFit: "cover", borderRadius: 8, display: "block", backgroundColor: "#0D0D0D" }} />
-                <p style={{ fontSize: "0.62rem", color: "#6B7280", margin: "4px 0 0", textAlign: "center" }}>
+                  style={{ width: "100%", aspectRatio: "3/4", objectFit: "cover", borderRadius: 8, display: "block", backgroundColor: P.champ }} />
+                <p style={{ fontSize: "0.62rem", color: P.texteFaible, margin: "4px 0 0", textAlign: "center" }}>
                   {ANGLES.find((a) => a.angle === p.angle)?.label} · {labelDate(p.date)}
                 </p>
                 <button
@@ -217,7 +219,7 @@ export default function PhotosSection() {
                   aria-label="Supprimer la photo"
                   style={{
                     position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: "50%",
-                    border: "none", backgroundColor: "rgba(0,0,0,0.65)", color: "#F87171",
+                    border: "none", backgroundColor: "rgba(0,0,0,0.65)", color: P.erreur,
                     fontSize: 12, cursor: "pointer", lineHeight: 1,
                   }}
                 >

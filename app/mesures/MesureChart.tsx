@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import type { Mesure, MesureChamp } from "@/lib/mesures";
 import { trierParDate } from "@/lib/mesures";
+import type { MesuresPalette } from "@/lib/mesures-theme";
 
 /**
  * Échelle calée sur la cliente (comme Azeoo) : le haut du graphique = son plus haut
@@ -68,6 +69,7 @@ export default function MesureChart({
   couleur = "#B22222",
   objectif,
   clair = false,
+  palette,
 }: {
   mesures: Mesure[];
   champ: MesureChamp;
@@ -76,6 +78,8 @@ export default function MesureChart({
   objectif?: number | null;
   /** true = thème clair (portail coach) */
   clair?: boolean;
+  /** Couleurs de l'app TTL (variables CSS, mode jour / nuit) ; remplace `clair`. */
+  palette?: MesuresPalette;
 }) {
   // Point dont la valeur est affichée (survol souris ou clic tactile)
   const [actif, setActif] = useState<number | null>(null);
@@ -83,9 +87,12 @@ export default function MesureChart({
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   // Couleurs adaptées au fond (sombre côté cliente, clair côté coach)
-  const fondPoint = clair ? "#FFFFFF" : "#0D0D0D";
-  const texteFaible = clair ? "#bbb" : "#4B5563";
-  const texteFort = clair ? "#888" : "#9CA3AF";
+  // Les couleurs passent par `style` (et non par les attributs SVG) : les variables
+  // CSS de la palette TTL n'y sont pas comprises par tous les navigateurs.
+  const fondPoint = palette?.champ ?? (clair ? "#FFFFFF" : "#0D0D0D");
+  const texteFaible = palette?.texteFaible ?? (clair ? "#bbb" : "#4B5563");
+  const texteFort = palette?.texteDoux ?? (clair ? "#888" : "#9CA3AF");
+  const vert = palette?.ok ?? "#4ADE80";
   const points = trierParDate(mesures)
     .filter((m) => m[champ] != null)
     .map((m) => ({ date: m.date, valeur: Number(m[champ]) }));
@@ -127,7 +134,7 @@ export default function MesureChart({
 
   const grille: number[] = [];
   for (let v = min; v <= max + 1e-9; v += pas) grille.push(Math.round(v * 10) / 10);
-  const couleurGrille = clair ? "rgba(0,0,0,0.09)" : "rgba(255,255,255,0.09)";
+  const couleurGrille = palette?.grille ?? (clair ? "rgba(0,0,0,0.09)" : "rgba(255,255,255,0.09)");
 
   // Chute totale depuis le départ, écrite en gros au bout de la courbe
   const depart = points[0].valeur;
@@ -188,8 +195,8 @@ export default function MesureChart({
           {/* Graduations : une ligne par kg (ou par cm), valeur écrite à gauche */}
           {grille.map((v) => (
             <g key={v}>
-              <line x1={PAD_G} y1={y(v)} x2={W - PAD_D} y2={y(v)} stroke={couleurGrille} strokeWidth="0.6" />
-              <text x={PAD_G - 5} y={y(v) + 2.5} textAnchor="end" fill={texteFaible} fontSize="7.5" fontFamily="system-ui">
+              <line x1={PAD_G} y1={y(v)} x2={W - PAD_D} y2={y(v)} strokeWidth="0.6" style={{ stroke: couleurGrille }} />
+              <text x={PAD_G - 5} y={y(v) + 2.5} textAnchor="end" fontSize="7.5" fontFamily="system-ui" style={{ fill: texteFaible }}>
                 {v} {unite}
               </text>
             </g>
@@ -200,9 +207,9 @@ export default function MesureChart({
             <g>
               <line
                 x1={PAD_G} y1={y(objectif)} x2={W - PAD_D} y2={y(objectif)}
-                stroke="#4ADE80" strokeWidth="1" strokeDasharray="4 4" opacity="0.7"
+                strokeWidth="1" strokeDasharray="4 4" opacity="0.7" style={{ stroke: vert }}
               />
-              <text x={W - PAD_D} y={y(objectif) - 4} textAnchor="end" fill="#4ADE80" fontSize="8">
+              <text x={W - PAD_D} y={y(objectif) - 4} textAnchor="end" fontSize="8" style={{ fill: vert }}>
                 objectif {objectif} {unite}
               </text>
             </g>
@@ -245,7 +252,7 @@ export default function MesureChart({
 
           {points.map((p, i) => (
             <circle key={i} cx={x(i)} cy={y(p.valeur)} r={i === actif ? 4.5 : i === points.length - 1 ? 4 : 2.5}
-              fill={i === actif || i === points.length - 1 ? couleur : fondPoint} stroke={couleur} strokeWidth="1.5" />
+              stroke={couleur} strokeWidth="1.5" style={{ fill: i === actif || i === points.length - 1 ? couleur : fondPoint }} />
           ))}
 
           {/* Zones de survol/clic : bien plus larges que les points, sinon impossible à viser */}
@@ -271,8 +278,8 @@ export default function MesureChart({
               left: `${ancrage}%`,
               top: `${(y(pointActif.valeur) / H) * 100}%`,
               transform: `translate(-${ancrage}%, calc(-100% - 10px))`,
-              backgroundColor: clair ? "#1a1a1a" : "#F5F5F5",
-              color: clair ? "#fff" : "#0D0D0D",
+              backgroundColor: palette?.bulleFond ?? (clair ? "#1a1a1a" : "#F5F5F5"),
+              color: palette?.bulleTexte ?? (clair ? "#fff" : "#0D0D0D"),
               borderRadius: 7,
               padding: "5px 9px",
               fontSize: "0.68rem",
