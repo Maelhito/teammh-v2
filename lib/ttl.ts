@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { couvertureVideo } from "@/lib/youtube";
 import { isMissingTableError } from "@/lib/questionnaire-missing-table";
 import type { CalculEnregistre } from "@/lib/calories";
+import type { BatchCooking } from "@/lib/batch-cooking";
 import type { TtlReponses } from "@/lib/ttl-questionnaire";
 import { joursEntre } from "@/lib/temps";
 
@@ -258,6 +259,17 @@ export async function getCalculCalories(userId: string): Promise<TtlCaloriesEtat
   // Table pas encore créée : on ne bloque pas le parcours (même règle que le questionnaire).
   if (error) return { calcul: null, fait: isMissingTableError(error) };
   return { calcul: (data as CalculEnregistre | null) ?? null, fait: !!data };
+}
+
+/** Son batch cooking (modèle, repas, semaine), ou null tant qu'elle n'a pas choisi son modèle. */
+export async function getBatchCooking(userId: string): Promise<BatchCooking | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("ttl_batch_cooking")
+    .select("modele, creneaux, semaine")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as BatchCooking;
 }
 
 /** Durée d'une période de programme sport : 4 semaines. */

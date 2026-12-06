@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ttlColors } from "@/lib/ttl-theme";
 import { categorieAvecGout, TTL_PLAN_CALORIES, TTL_RECETTE_CALORIES, TTL_RECETTE_CATEGORIE_LABELS, TTL_RECETTE_GOUT_LABELS } from "@/lib/ttl";
 import type { TtlPlanAlimentaire, TtlPlanPages, TtlRecette, TtlRecetteCategorie, TtlRecetteGout } from "@/lib/ttl";
 import { TtlFilterChip } from "@/components/TtlUI";
 import GuideEquivalences from "@/components/GuideEquivalences";
 import CalculateurCalories from "./CalculateurCalories";
+import PleinEcran from "./PleinEcran";
+import MaSemaine from "./MaSemaine";
+import { bilanJour, creneauDe, groupeDuJour, joursDuGroupe, type BatchCooking, type CreneauId } from "@/lib/batch-cooking";
 import type { CalculEnregistre, PreRemplissage } from "@/lib/calories";
 
 interface Props {
@@ -20,30 +24,104 @@ interface Props {
   preRemplissage: PreRemplissage;
   /** Ouvre le calculateur d'emblée (lien « Mes calories » du profil). */
   ouvrirCalculateur?: boolean;
+  /** Son batch cooking (onglet « Ma semaine »), ou null tant qu'elle n'a pas choisi son modèle. */
+  batchCooking: BatchCooking | null;
 }
 
-const ONGLETS = ["Plans alimentaires", "Recettes", "Équivalences"] as const;
+/** Repas en cours de remplissage depuis « Ma semaine » : l'onglet Recettes sert alors à choisir. */
+interface Ajout {
+  jour: number;
+  creneau: CreneauId;
+}
+
+const ONGLETS = ["Ma semaine", "Plans alimentaires", "Recettes", "Équivalences"] as const;
+const ONGLET_SEMAINE = 0, ONGLET_PLANS = 1, ONGLET_RECETTES = 2, ONGLET_EQUIVALENCES = 3;
 const CATEGORIE_ORDER = Object.keys(TTL_RECETTE_CATEGORIE_LABELS) as TtlRecetteCategorie[];
 
 function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
 }
 
-export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur }: Props) {
+export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur, batchCooking }: Props) {
+  const router = useRouter();
   const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categories.length > 0) ?? null;
-  const [onglet, setOnglet] = useState(aOuvrir ? 1 : 0);
+  const [onglet, setOnglet] = useState(aOuvrir ? ONGLET_RECETTES : ouvrirCalculateur ? ONGLET_PLANS : ONGLET_SEMAINE);
+
+  // Batch cooking : la semaine, le jour ouvert, et le repas en cours de choix.
+  const [batch, setBatch] = useState<BatchCooking | null>(batchCooking);
+  const [jourOuvert, setJourOuvert] = useState<number | null>(null);
+  const [ajout, setAjout] = useState<Ajout | null>(null);
+  const [recetteVue, setRecetteVue] = useState<TtlRecette | null>(null);
+  const [erreurSemaine, setErreurSemaine] = useState<string | null>(null);
+  const [demandeCalcul, setDemandeCalcul] = useState(0);
+  const plan = calcul?.resultat.planSportRegulier ?? null;
+  const objectif = calcul?.reponses.objectif ?? null;
+
+  /** Enregistre tout de suite à l'écran, puis sur le serveur ; revient en arrière si ça échoue. */
+  async function enregistrer(nouveau: BatchCooking): Promise<boolean> {
+    const avant = batch;
+    setBatch(nouveau);
+    setErreurSemaine(null);
+    try {
+      const res = await fetch("/api/ttl/batch-cooking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nouveau) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error ?? "Ta semaine n'a pas été enregistrée, réessaie.");
+      setBatch(d.batchCooking ?? nouveau);
+      // Le modèle est aussi écrit en haut de la page (rendu par le serveur).
+      if (!avant || avant.modele !== nouveau.modele) router.refresh();
+      return true;
+    } catch (e) {
+      setBatch(avant);
+      setErreurSemaine(e instanceof Error ? e.message : "Ta semaine n'a pas été enregistrée, réessaie.");
+      return false;
+    }
+  }
+
+  function commencerAjout(jour: number, creneau: CreneauId) {
+    setAjout({ jour, creneau });
+    setJourOuvert(null);
+    setOnglet(ONGLET_RECETTES);
+    window.scrollTo({ top: 0 });
+  }
+
+  async function choisirRecette(r: TtlRecette) {
+    if (!ajout || !batch) return;
+    const g = String(groupeDuJour(batch.modele, ajout.jour));
+    const ok = await enregistrer({ ...batch, semaine: { ...batch.semaine, [g]: { ...(batch.semaine[g] ?? {}), [ajout.creneau]: r.id } } });
+    if (!ok) return;
+    const jour = ajout.jour;
+    setAjout(null);
+    setOnglet(ONGLET_SEMAINE);
+    setJourOuvert(jour);
+  }
+
+  function annulerAjout() {
+    const jour = ajout?.jour ?? null;
+    setAjout(null);
+    setOnglet(ONGLET_SEMAINE);
+    setJourOuvert(jour);
+  }
+
+  // Ce qu'il reste à placer dans la journée, affiché pendant le choix d'une recette.
+  const resteAjout = (() => {
+    if (!ajout || !batch || plan == null) return null;
+    const g = groupeDuJour(batch.modele, ajout.jour);
+    const sansCeRepas: BatchCooking = { ...batch, creneaux: batch.creneaux.filter((c) => c !== ajout.creneau) };
+    return plan - bilanJour(sansCeRepas, g, new Map(recettes.map((r) => [r.id, r])), plan).total;
+  })();
 
   // On change d'onglet uniquement en touchant les boutons : plus de glissement
   // gauche/droite entre les panneaux, qui basculait d'onglet au moindre scroll
   // un peu en biais. Les panneaux restent montés (display: none) pour garder
   // leur état (plan choisi, filtres, recherche du guide).
   function allerA(index: number) {
+    if (ajout && index !== ONGLET_RECETTES) setAjout(null);
     setOnglet(index);
   }
 
   return (
     <div style={{ padding: "20px 0 100px" }}>
-      <div style={{ margin: "0 20px 18px", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 14, padding: 4 }}>
+      <div style={{ margin: "0 20px 18px", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 14, padding: 4 }}>
         {ONGLETS.map((label, i) => (
           <button
             key={label}
@@ -53,8 +131,8 @@ export default function TtlAlimentation({ plans, recettes, recetteInitiale, calc
             style={{
               background: onglet === i ? ttlColors.red : "transparent",
               color: onglet === i ? "#fff" : ttlColors.muted,
-              border: "none", borderRadius: 10, padding: "11px 4px",
-              fontSize: 13, lineHeight: 1.2, fontWeight: onglet === i ? 700 : 500, cursor: "pointer",
+              border: "none", borderRadius: 10, padding: "10px 2px",
+              fontSize: 12, lineHeight: 1.2, fontWeight: onglet === i ? 700 : 500, cursor: "pointer",
               transition: "background 0.2s",
             }}
           >
@@ -63,15 +141,41 @@ export default function TtlAlimentation({ plans, recettes, recetteInitiale, calc
         ))}
       </div>
 
-      <div style={{ ...panneauStyle, display: onglet === 0 ? "block" : "none" }}>
-        <PanneauPlans plans={plans} calculInitial={calcul} preRemplissage={preRemplissage} ouvrirCalculateur={!!ouvrirCalculateur && !aOuvrir} />
+      <div style={{ ...panneauStyle, display: onglet === ONGLET_SEMAINE ? "block" : "none" }}>
+        {erreurSemaine && (
+          <p className="font-body" role="alert" style={{ color: ttlColors.error, fontSize: 13, fontWeight: 600, margin: "0 0 10px" }}>{erreurSemaine}</p>
+        )}
+        <MaSemaine
+          recettes={recettes}
+          batch={batch}
+          plan={plan}
+          objectif={objectif}
+          enregistrer={enregistrer}
+          jourOuvert={jourOuvert}
+          setJourOuvert={setJourOuvert}
+          onAjouter={commencerAjout}
+          onVoirRecette={setRecetteVue}
+          onCalculer={() => { setOnglet(ONGLET_PLANS); setDemandeCalcul((n) => n + 1); }}
+        />
       </div>
-      <div style={{ ...panneauStyle, display: onglet === 1 ? "block" : "none" }}>
-        <PanneauRecettes recettes={recettes} recetteInitiale={aOuvrir} />
+      <div style={{ ...panneauStyle, display: onglet === ONGLET_PLANS ? "block" : "none" }}>
+        <PanneauPlans plans={plans} calculInitial={calcul} preRemplissage={preRemplissage} ouvrirCalculateur={!!ouvrirCalculateur && !aOuvrir} demandeCalcul={demandeCalcul} />
       </div>
-      <div style={{ ...panneauStyle, display: onglet === 2 ? "block" : "none" }}>
+      <div style={{ ...panneauStyle, display: onglet === ONGLET_RECETTES ? "block" : "none" }}>
+        <PanneauRecettes
+          recettes={recettes}
+          recetteInitiale={aOuvrir}
+          ajout={ajout && batch ? { ...ajout, jours: joursDuGroupe(batch.modele, groupeDuJour(batch.modele, ajout.jour)), reste: resteAjout } : null}
+          onChoisir={choisirRecette}
+          onAnnuler={annulerAjout}
+        />
+      </div>
+      <div style={{ ...panneauStyle, display: onglet === ONGLET_EQUIVALENCES ? "block" : "none" }}>
         <GuideEquivalences variante="ttl" />
       </div>
+      {recetteVue && (
+        <LecteurPages titre={recetteVue.titre} libelle="Recette" pages={[recetteVue.photo_url]} depart={0} onClose={() => setRecetteVue(null)} />
+      )}
       <style>{`.ttl-alim-slider::-webkit-scrollbar { display: none; }`}</style>
     </div>
   );
@@ -92,8 +196,10 @@ const protegeImage = {
 } as const;
 const protegeStyle: React.CSSProperties = { WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none" };
 
-function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur }: {
+function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur, demandeCalcul }: {
   plans: TtlPlanAlimentaire[]; calculInitial: CalculEnregistre | null; preRemplissage: PreRemplissage; ouvrirCalculateur: boolean;
+  /** Augmente quand « Ma semaine » demande d'ouvrir le calculateur. */
+  demandeCalcul: number;
 }) {
   const niveaux: number[] = TTL_PLAN_CALORIES.filter((c) => plans.some((p) => p.calories === c));
   const [calcul, setCalcul] = useState(calculInitial);
@@ -101,6 +207,7 @@ function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur 
   const conseille = calcul?.resultat.planSportRegulier ?? null;
   const [calories, setCalories] = useState<number | null>(conseille != null && niveaux.includes(conseille) ? conseille : niveaux[0] ?? null);
   const [calculateurOuvert, setCalculateurOuvert] = useState(ouvrirCalculateur);
+  useEffect(() => { if (demandeCalcul > 0) setCalculateurOuvert(true); }, [demandeCalcul]);
   const plansDuNiveau = plans.filter((p) => p.calories === calories);
   const [choisiId, setChoisiId] = useState<string | null>(plansDuNiveau[0]?.id ?? null);
   const choisi = plans.find((p) => p.id === choisiId) ?? null;
@@ -422,7 +529,11 @@ type Geste =
  * glisse pour passer à la suivante quand on n'est pas zoomé. Le fond suit le mode
  * jour / nuit ; un contour et une ombre détachent la photo du fond.
  */
-function LecteurPages({ titre, libelle = "Page", pages, depart, onClose }: { titre: string; libelle?: string; pages: string[]; depart: number; onClose: () => void }) {
+function LecteurPages({ titre, libelle = "Page", pages, depart, onClose, action }: {
+  titre: string; libelle?: string; pages: string[]; depart: number; onClose: () => void;
+  /** Gros bouton sous la page (« Ajouter à mon batch cooking de la semaine »). */
+  action?: { label: string; onClick: (index: number) => void };
+}) {
   const [page, setPage] = useState(depart);
   const [vue, setVueAffichee] = useState<Vue>({ s: 1, x: 0, y: 0 });
   const [glisse, setGlisseAffiche] = useState(0);
@@ -655,6 +766,15 @@ function LecteurPages({ titre, libelle = "Page", pages, depart, onClose }: { tit
       </div>
 
       <div style={{ padding: "10px 16px", paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+        {action && (
+          <button
+            onClick={() => action.onClick(page)}
+            className="font-body"
+            style={{ width: "100%", background: ttlColors.red, color: "#fff", border: "none", borderRadius: 14, padding: "14px 0", fontSize: 15, fontWeight: 800, cursor: "pointer", marginBottom: 10 }}
+          >
+            {action.label}
+          </button>
+        )}
         <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12.5, margin: "0 0 10px", textAlign: "center" }}>
           {zoome ? "Déplace-toi avec un doigt · touche 2 fois pour revenir" : "Pince avec 2 doigts ou touche 2 fois pour zoomer"}
         </p>
@@ -680,8 +800,24 @@ const flecheStyle: React.CSSProperties = {
 /* Recettes                                                            */
 /* ------------------------------------------------------------------ */
 
-function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]; recetteInitiale: TtlRecette | null }) {
+function PanneauRecettes({ recettes, recetteInitiale, ajout, onChoisir, onAnnuler }: {
+  recettes: TtlRecette[];
+  recetteInitiale: TtlRecette | null;
+  /** Choix d'une recette pour « Ma semaine » : les jours concernés et les kcal qu'il reste à placer. */
+  ajout?: (Ajout & { jours: string; reste: number | null }) | null;
+  onChoisir?: (r: TtlRecette) => void;
+  onAnnuler?: () => void;
+}) {
   const [categorie, setCategorie] = useState<TtlRecetteCategorie>(recetteInitiale?.categories[0] ?? "repas");
+  // En choisissant pour « Ma semaine », la catégorie est celle du repas à remplir.
+  const creneauAjout = ajout ? creneauDe(ajout.creneau) : null;
+  useEffect(() => {
+    if (!creneauAjout) return;
+    setCategorie(creneauAjout.categorie);
+    setGout("tout");
+    setCalories("toutes");
+    setOuverte(null);
+  }, [creneauAjout?.id, ajout?.jour]); // eslint-disable-line react-hooks/exhaustive-deps
   const [gout, setGout] = useState<TtlRecetteGout | "tout">("tout");
   const [calories, setCalories] = useState<number | "toutes">("toutes");
   const [ouverte, setOuverte] = useState<number | null>(() => {
@@ -698,7 +834,22 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
 
   return (
     <div>
+      {ajout && creneauAjout && (
+        <div style={{ position: "sticky", top: 8, zIndex: 5, background: ttlColors.card, border: `1.5px solid ${ttlColors.red}`, borderRadius: 16, padding: "12px 14px", marginBottom: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.18)", display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ fontSize: 24 }}>{creneauAjout.emoji}</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p className="font-body" style={{ color: ttlColors.text, fontSize: 14, fontWeight: 800, margin: 0 }}>Choisis {creneauAjout.court}</p>
+            <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12, margin: "2px 0 0", lineHeight: 1.35 }}>
+              Pour le {ajout.jours}
+              {ajout.reste != null && <> · il te reste <strong style={{ color: ttlColors.text }}>{formatKcal(Math.max(0, ajout.reste))}</strong> sur ta journée</>}
+            </p>
+          </div>
+          <button onClick={onAnnuler} className="font-body" style={{ background: "none", border: "none", color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700, cursor: "pointer", padding: 0 }}>Annuler</button>
+        </div>
+      )}
+
       {/* 2 × 2 : sur 4 colonnes, « Petit-déjeuner » se coupait en deux lignes sur téléphone. */}
+      {!ajout && (
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 6, marginBottom: 10 }}>
         {CATEGORIE_ORDER.map((c) => {
           const actif = categorie === c;
@@ -719,6 +870,7 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
           );
         })}
       </div>
+      )}
 
       {avecGout && (
         <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -738,8 +890,8 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12, ...protegeStyle }}>
         {filtrees.map((r, i) => (
+          <div key={r.id}>
           <button
-            key={r.id}
             onClick={() => setOuverte(i)}
             aria-label={r.titre}
             style={{ position: "relative", display: "block", width: "100%", padding: 0, border: `1.5px solid ${ttlColors.photoBorder}`, boxShadow: ttlColors.photoShadow, borderRadius: 14, overflow: "hidden", background: ttlColors.card, cursor: "zoom-in", aspectRatio: "1500 / 1054" }}
@@ -758,7 +910,22 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
             >
               🔍 Agrandir
             </span>
+            {ajout && r.calories != null && (
+              <span className="font-body" style={{ position: "absolute", left: 10, top: 10, background: "rgba(0,0,0,0.72)", color: "#fff", fontSize: 12.5, fontWeight: 800, padding: "5px 10px", borderRadius: 20, pointerEvents: "none" }}>
+                {formatKcal(r.calories)}
+              </span>
+            )}
           </button>
+          {ajout && (
+            <button
+              onClick={() => onChoisir?.(r)}
+              className="font-body"
+              style={{ width: "100%", marginTop: 6, background: ttlColors.red, color: "#fff", border: "none", borderRadius: 12, padding: "11px 0", fontSize: 14, fontWeight: 800, cursor: "pointer" }}
+            >
+              + Ajouter à mon batch cooking de la semaine
+            </button>
+          )}
+          </div>
         ))}
       </div>
 
@@ -773,34 +940,10 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
           pages={filtrees.map((r) => r.photo_url)}
           depart={Math.min(ouverte, filtrees.length - 1)}
           onClose={() => setOuverte(null)}
+          action={ajout ? { label: "+ Ajouter à mon batch cooking de la semaine", onClick: (i) => { const r = filtrees[i]; setOuverte(null); if (r) onChoisir?.(r); } } : undefined}
         />
       )}
     </div>
   );
 }
 
-/** Calculateur ouvert par-dessus l'onglet, en plein écran. */
-function PleinEcran({ titre, onClose, children }: { titre: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const precedent = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const clavier = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", clavier);
-    return () => {
-      document.body.style.overflow = precedent;
-      window.removeEventListener("keydown", clavier);
-    };
-  }, [onClose]);
-
-  return (
-    <div role="dialog" aria-modal="true" aria-label={titre} style={{ position: "fixed", inset: 0, zIndex: 300, background: ttlColors.bg, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
-      <div style={{ maxWidth: 480, margin: "0 auto", padding: "0 16px 40px" }}>
-        <div style={{ position: "sticky", top: 0, zIndex: 2, background: ttlColors.bg, display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 0", paddingTop: "max(14px, env(safe-area-inset-top))" }}>
-          <p className="font-body" style={{ color: ttlColors.text, fontSize: 17, fontWeight: 800, margin: 0 }}>{titre}</p>
-          <button onClick={onClose} aria-label="Fermer" style={{ width: 44, height: 44, borderRadius: "50%", border: "none", background: ttlColors.control, color: ttlColors.text, fontSize: 18, cursor: "pointer" }}>✕</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}

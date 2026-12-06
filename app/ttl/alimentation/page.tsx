@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getEffectiveUser } from "@/lib/preview";
 import { requireTtlAccess } from "@/lib/ttl-access";
-import { getCalculCalories, getPlansAlimentaires, getRecettes } from "@/lib/ttl";
+import { getBatchCooking, getCalculCalories, getPlansAlimentaires, getRecettes } from "@/lib/ttl";
 import { lirePreRemplissage } from "@/lib/calories-serveur";
 import TtlHeader from "@/components/TtlHeader";
 import TtlBottomNav from "@/components/TtlBottomNav";
@@ -19,11 +19,12 @@ export default async function TtlAlimentationPage({ searchParams }: { searchPara
 
   await requireTtlAccess(userId, isPreview);
 
-  const [plans, recettes, preRemplissage, calories] = await Promise.all([
+  const [plans, recettes, preRemplissage, calories, batchCooking] = await Promise.all([
     getPlansAlimentaires(),
     getRecettes(),
     lirePreRemplissage(userId),
     userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
+    userId ? getBatchCooking(userId) : Promise.resolve(null),
   ]);
 
   return (
@@ -31,9 +32,14 @@ export default async function TtlAlimentationPage({ searchParams }: { searchPara
       {isPreview && <PreviewBanner name={firstName} />}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
-        <TtlHeader variant="page" title="Alimentation" subtitle="Tes plans alimentaires, tes recettes et tes équivalences" />
+        <TtlHeader
+          variant="page"
+          title="Alimentation"
+          subtitle="Ta semaine, tes plans alimentaires, tes recettes et tes équivalences"
+          badge={batchCooking ? `🍱 Batch ${batchCooking.modele}` : undefined}
+        />
 
-        <TtlAlimentation plans={plans} recettes={recettes} recetteInitiale={recette} calcul={calories.calcul} preRemplissage={preRemplissage} ouvrirCalculateur={calculateur === "1"} />
+        <TtlAlimentation plans={plans} recettes={recettes} recetteInitiale={recette} calcul={calories.calcul} preRemplissage={preRemplissage} ouvrirCalculateur={calculateur === "1"} batchCooking={batchCooking} />
       </div>
 
       <TtlBottomNav />

@@ -21,6 +21,8 @@ interface PageProps {
   subtitle?: string;
   back?: boolean;
   backHref?: string;
+  /** Petit écriteau à droite du titre (modèle de batch cooking de la cliente). */
+  badge?: string;
 }
 
 type TtlHeaderProps = HomeProps | PageProps;
@@ -103,7 +105,14 @@ export default function TtlHeader(props: TtlHeaderProps) {
         </>
       ) : (
         <>
-          <p className="font-body" style={{ color: ttlColors.text, fontSize: 15, fontWeight: 700, marginTop: 14 }}>{props.title}</p>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 14 }}>
+            <p className="font-body" style={{ color: ttlColors.text, fontSize: 15, fontWeight: 700, margin: 0 }}>{props.title}</p>
+            {props.badge && (
+              <span className="font-body" style={{ flexShrink: 0, background: ttlColors.chip, border: `1px solid ${ttlColors.red}`, color: ttlColors.text, fontSize: 12, fontWeight: 800, padding: "4px 10px", borderRadius: 20 }}>
+                {props.badge}
+              </span>
+            )}
+          </div>
           {props.subtitle && (
             <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12, marginTop: 4 }}>{props.subtitle}</p>
           )}
