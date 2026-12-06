@@ -136,6 +136,16 @@ export default async function TtlProfilPage() {
             <span className="font-body" style={{ color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap" }}>{calories.calcul ? "Recalculer ›" : "›"}</span>
           </Link>
 
+          {/* Mesures et courbes : même historique que TTM pour les clientes qui y sont passées. */}
+          <Link href="/ttl/mesures" style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", marginTop: 12 }}>
+            <span style={{ fontSize: 22 }}>📈</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="font-body" style={{ display: "block", color: ttlColors.muted, fontSize: 12 }}>Poids, mensurations et photos</span>
+              <span className="font-body" style={{ display: "block", color: ttlColors.text, fontSize: 14, fontWeight: 700, marginTop: 2 }}>Mes mesures et mes courbes</span>
+            </span>
+            <span className="font-body" style={{ color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700 }}>›</span>
+          </Link>
+
           {objectif && (
             <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 18px", marginTop: 12 }}>
               <p className="font-body" style={{ margin: 0, color: ttlColors.muted, fontSize: 12 }}>Ton objectif</p>

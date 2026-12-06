@@ -277,8 +277,22 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
             </>
           )}
 
-          <Link href="/ttl/profil" style={{ textDecoration: "none" }}>
+          {/* Mesures et courbes : les clientes passées par TTM y retrouvent tout leur historique. */}
+          <Link href="/ttl/mesures" style={{ textDecoration: "none" }}>
             <div style={{ marginTop: 20, background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20 }}>📈</span>
+                <div>
+                  <p className="font-body" style={{ fontSize: 13.5, fontWeight: 700, color: ttlColors.text, margin: 0 }}>Mes mesures et mes courbes</p>
+                  <p className="font-body" style={{ fontSize: 12, color: ttlColors.muted, margin: "2px 0 0" }}>Poids, mensurations et photos</p>
+                </div>
+              </div>
+              <span style={{ fontSize: 14, color: ttlColors.muted }}>›</span>
+            </div>
+          </Link>
+
+          <Link href="/ttl/profil" style={{ textDecoration: "none" }}>
+            <div style={{ marginTop: 10, background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>🏅</span>
                 <p className="font-body" style={{ fontSize: 12.5, color: ttlColors.text, margin: 0 }}>
