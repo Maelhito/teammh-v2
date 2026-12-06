@@ -10,6 +10,7 @@ import {
 } from "@/lib/batch-cooking";
 import PleinEcran from "./PleinEcran";
 import PhotoPlat from "./PhotoPlat";
+import ListeCourses from "./ListeCourses";
 
 /** Couleur de chaque menu (groupe de jours) : rouge plein, rouge clair, contour. */
 const TEINTES = [ttlColors.red, "rgba(178,34,34,0.45)", "rgba(178,34,34,0.18)"];
@@ -38,6 +39,7 @@ interface Props {
 export default function MaSemaine({ recettes, batch, plan, objectif, enregistrer, jourOuvert, setJourOuvert, onAjouter, onVoirRecette, onCalculer }: Props) {
   const [reglages, setReglages] = useState(false);
   const [confirmation, setConfirmation] = useState(false);
+  const [courses, setCourses] = useState(false);
   const parId = new Map(recettes.map((r) => [r.id, r]));
 
   if (!batch) {
@@ -90,6 +92,21 @@ export default function MaSemaine({ recettes, batch, plan, objectif, enregistrer
           </div>
         </div>
       )}
+      {!semaineVide && (
+        <button
+          onClick={() => setCourses(true)}
+          className="font-body"
+          style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer", background: ttlColors.card, border: `1.5px solid ${ttlColors.red}`, borderRadius: 16, padding: "12px 14px", marginBottom: 12 }}
+        >
+          <span style={{ fontSize: 26 }}>🛒</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", color: ttlColors.text, fontSize: 15, fontWeight: 800 }}>Ma liste de courses</span>
+            <span style={{ display: "block", color: ttlColors.muted, fontSize: 12.5, marginTop: 1 }}>Tout ce qu&apos;il faut acheter pour ta semaine</span>
+          </span>
+          <span style={{ color: ttlColors.redBright, fontSize: 22, fontWeight: 700 }}>›</span>
+        </button>
+      )}
+      {courses && <ListeCourses onClose={() => setCourses(false)} />}
       {semaineVide && (
         <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 13, margin: "-4px 0 12px", lineHeight: 1.45 }}>
           Touche un jour pour choisir tes recettes : elles restent enregistrées jusqu&apos;à ta prochaine nouvelle semaine.

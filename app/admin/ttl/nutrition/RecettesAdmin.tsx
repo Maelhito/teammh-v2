@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Ingredient } from "@/lib/ingredients-pdf";
 import { cardStyle, uploadToTtlBucket, Modal } from "../TtlShared";
 import {
   basculerCategorie,
@@ -52,6 +53,8 @@ interface Brouillon {
   categories: Categorie[];
   gout: Gout | null;
   calories: number | null;
+  /** Ingrédients lus dans le PDF du plan (liste de courses des clientes). */
+  ingredients?: Ingredient[] | null;
 }
 
 /** Ce qu'il reste à choisir avant de pouvoir ajouter la recette. */
@@ -185,6 +188,7 @@ export default function RecettesAdmin() {
         categories: f.categories,
         gout: null,
         calories: f.calories,
+        ingredients: f.ingredients,
       })));
     } catch (err) {
       setError(err instanceof Error ? `Lecture du plan impossible — ${err.message}` : "Lecture du plan impossible");
@@ -230,6 +234,7 @@ export default function RecettesAdmin() {
           recettes: aAjouter.map((b) => ({
             titre: b.titre, photo_url: b.photo_url, miniature_url: b.miniature_url,
             categories: b.categories, gout: b.gout, calories: b.calories,
+            ingredients: b.ingredients ?? null,
           })),
         }),
       });

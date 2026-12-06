@@ -39,7 +39,11 @@ export async function POST(request: NextRequest) {
   const propre: BatchCooking = { modele: brut.modele, creneaux, semaine };
 
   const { error } = await createSupabaseAdminClient().from("ttl_batch_cooking").upsert(
-    { user_id: user.id, ...propre, updated_at: new Date().toISOString() },
+    {
+      user_id: user.id, ...propre, updated_at: new Date().toISOString(),
+      // « Nouvelle semaine » : la liste de courses repart de zéro, plus rien n'est coché.
+      ...(Object.keys(semaine).length === 0 ? { courses_cochees: [] } : {}),
+    },
     { onConflict: "user_id" }
   );
   if (error) {

@@ -3,6 +3,7 @@ import { couvertureVideo } from "@/lib/youtube";
 import { isMissingTableError } from "@/lib/questionnaire-missing-table";
 import type { CalculEnregistre } from "@/lib/calories";
 import type { BatchCooking } from "@/lib/batch-cooking";
+import type { RecetteIngredients } from "@/lib/liste-courses";
 import type { TtlReponses } from "@/lib/ttl-questionnaire";
 import { joursEntre } from "@/lib/temps";
 
@@ -270,6 +271,17 @@ export async function getBatchCooking(userId: string): Promise<BatchCooking | nu
     .maybeSingle();
   if (error || !data) return null;
   return data as BatchCooking;
+}
+
+/** Les ingrédients des recettes demandées (liste de courses). */
+export async function getIngredientsRecettes(ids: string[]): Promise<RecetteIngredients[]> {
+  if (!ids.length) return [];
+  const { data, error } = await createSupabaseAdminClient()
+    .from("ttl_recettes")
+    .select("id, titre, ingredients_liste")
+    .in("id", ids);
+  if (error || !data) return [];
+  return data.map((r) => ({ id: r.id, titre: r.titre, ingredients: (r.ingredients_liste as RecetteIngredients["ingredients"]) ?? null }));
 }
 
 /** Durée d'une période de programme sport : 4 semaines. */

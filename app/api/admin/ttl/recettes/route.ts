@@ -1,4 +1,5 @@
 import { isAdminUser } from "@/lib/is-admin";
+import type { Ingredient } from "@/lib/ingredients-pdf";
 import { NextRequest, NextResponse, after } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
@@ -46,6 +47,19 @@ export async function GET() {
 }
 
 /** Ajoute une ou plusieurs fiches photo, chacune avec son propre rangement. */
+/** Ingrédients envoyés par l'import PDF : on ne garde que des lignes bien formées. */
+function ingredientsPropres(brut: unknown): Ingredient[] | null {
+  if (!Array.isArray(brut)) return null;
+  const propres = brut.slice(0, 40).flatMap((i): Ingredient[] => {
+    const v = i as Partial<Ingredient> | null;
+    if (!v || typeof v.nom !== "string" || !v.nom.trim()) return [];
+    const quantite = typeof v.quantite === "number" && Number.isFinite(v.quantite) && v.quantite > 0 ? v.quantite : null;
+    const unite = v.unite === "g" || v.unite === "ml" || v.unite === "u" ? v.unite : null;
+    return [{ nom: v.nom.trim().slice(0, 80), quantite: quantite && unite ? quantite : null, unite: quantite ? unite : null, texte: typeof v.texte === "string" ? v.texte.slice(0, 40) : "" }];
+  });
+  return propres.length ? propres : null;
+}
+
 export async function POST(request: NextRequest) {
   if (!(await requireAdmin())) return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
 
@@ -62,6 +76,7 @@ export async function POST(request: NextRequest) {
       titre: String(f.titre || "Recette").slice(0, 200),
       photo_url: String(f.photo_url).slice(0, 500),
       miniature_url: f.miniature_url ? String(f.miniature_url).slice(0, 500) : null,
+      ingredients_liste: ingredientsPropres(f.ingredients),
       ...rang,
     });
   }

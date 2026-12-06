@@ -4,6 +4,7 @@ import { basculerCategorie, caloriesCommunes, cleRecette } from "@/lib/ttl";
 import type { TtlRecetteCategorie } from "@/lib/ttl";
 import { chargerPdfjs, pageEnImages } from "./pdfEnImages";
 import type { PageImages } from "./pdfEnImages";
+import { lireFiche, type Ingredient } from "@/lib/ingredients-pdf";
 
 /** Une recette repérée dans le PDF d'un plan alimentaire. */
 export interface FicheRecette {
@@ -12,6 +13,8 @@ export interface FicheRecette {
   categories: TtlRecetteCategorie[];
   calories: number | null;
   images: PageImages;
+  /** Ingrédients lus sur la fiche (liste de courses), ou null si illisibles. */
+  ingredients: Ingredient[] | null;
 }
 
 /** Les libellés de repas des pages « Jour X », et la catégorie de l'app correspondante. */
@@ -33,6 +36,7 @@ interface PageLue {
   lignes: string[];
   titre: string;
   texte: string;
+  ingredients?: Ingredient[] | null;
 }
 
 /**
@@ -100,7 +104,15 @@ export async function recettesDepuisPdf(
       try {
         const page = await pdf.getPage(i);
         const contenu = await page.getTextContent();
-        pages.push(lirePage(contenu.items as MorceauTexte[]));
+        const morceaux = contenu.items as MorceauTexte[];
+        const lue = lirePage(morceaux);
+        // Les ingrédients et leurs quantités, pour la liste de courses des clientes.
+        const fiche = lireFiche(
+          (Array.isArray(morceaux) ? morceaux : [])
+            .filter((m) => m && typeof m.str === "string" && Array.isArray(m.transform))
+            .map((m) => ({ str: m.str, x: m.transform[4], y: m.transform[5], h: m.height ?? 0 })),
+        );
+        pages.push({ ...lue, ingredients: fiche?.ingredients ?? null });
         page.cleanup();
       } catch (e) {
         throw new Error(`texte de la page ${i} (${e instanceof Error ? e.message : e})`);
@@ -161,6 +173,7 @@ export async function recettesDepuisPdf(
         categories,
         calories: trancheLaPlusProche(categories, kcal ? Number(kcal[1]) : null),
         images,
+        ingredients: p.ingredients ?? null,
       });
     }
 
