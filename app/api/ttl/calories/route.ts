@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { isMissingTableError } from "@/lib/questionnaire-missing-table";
-import { calculerCalories, verifierReponses, type ReponsesCalcul } from "@/lib/calories";
+import { calculerCalories, lireFrequence, verifierReponses, type ReponsesCalcul } from "@/lib/calories";
 import { getPlansAlimentaires, TTL_PLAN_CALORIES } from "@/lib/ttl";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +25,8 @@ export async function POST(request: NextRequest) {
     taille: nombre(brut.taille),
     poids: nombre(brut.poids),
     journee: brut.journee,
-    frequence: brut.frequence,
-    intensite: brut.frequence === "jamais" ? null : brut.intensite,
+    frequence: lireFrequence(brut.frequence),
+    intensite: lireFrequence(brut.frequence) === 0 ? null : brut.intensite,
     objectif: brut.objectif,
   };
   const probleme = verifierReponses(candidat);

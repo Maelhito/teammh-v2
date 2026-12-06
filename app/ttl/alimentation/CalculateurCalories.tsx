@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ttlColors, ttlHeaderGradient } from "@/lib/ttl-theme";
 import {
-  BORNES, FREQUENCES, INTENSITES, JOURNEES, OBJECTIFS_CALORIES,
-  type CalculEnregistre, type PreRemplissage, type FrequenceId, type IntensiteId, type JourneeId, type ObjectifCaloriesId, type ResultatCalcul,
+  BORNES, INTENSITES, JOURNEES, OBJECTIFS_CALORIES, SEANCES_MAX, lireFrequence,
+  type CalculEnregistre, type PreRemplissage, type IntensiteId, type JourneeId, type ObjectifCaloriesId, type ResultatCalcul,
 } from "@/lib/calories";
 
 
@@ -42,7 +42,7 @@ export default function CalculateurCalories({ initial, preRemplissage, plans, on
   // La dernière mesure du poids passe avant celui d'un ancien calcul.
   const [poids, setPoids] = useState(String(preRemplissage.poids ?? depart?.poids ?? ""));
   const [journee, setJournee] = useState<JourneeId | null>(depart?.journee ?? null);
-  const [frequence, setFrequence] = useState<FrequenceId | null>(depart?.frequence ?? null);
+  const [frequence, setFrequence] = useState<number | null>(depart ? lireFrequence(depart.frequence) : null);
   const [intensite, setIntensite] = useState<IntensiteId | null>(depart?.intensite ?? null);
   const [objectif, setObjectif] = useState<ObjectifCaloriesId | null>(depart?.objectif ?? null);
   const [calcul, setCalcul] = useState<CalculEnregistre | null>(initial);
@@ -57,13 +57,13 @@ export default function CalculateurCalories({ initial, preRemplissage, plans, on
   }, [enModification]);
 
   async function calculer() {
-    const sansSport = frequence === "jamais";
+    const sansSport = frequence === 0;
     // Vérifications simples ici ; le serveur refait toutes les vérifications et le calcul.
     if (nombre(age) == null) return setErreur("Indique ton âge.");
     if (nombre(taille) == null) return setErreur("Indique ta taille.");
     if (nombre(poids) == null) return setErreur("Indique ton poids.");
     if (!journee) return setErreur("Choisis comment se passe ta journée de travail.");
-    if (!frequence) return setErreur("Indique ta fréquence d'exercice actuelle.");
+    if (frequence == null) return setErreur("Coche ta fréquence d'exercice actuelle.");
     if (!sansSport && !intensite) return setErreur("Décris ton entraînement : léger ou modéré.");
     if (!objectif) return setErreur("Choisis ton objectif.");
     setErreur(null);
@@ -118,7 +118,6 @@ export default function CalculateurCalories({ initial, preRemplissage, plans, on
                 <Choix
                   key={j.id}
                   actif={journee === j.id}
-                  bloque={j.bloque}
                   titre={j.label}
                   badge={j.recommande ? "★ Recommandé" : undefined}
                   detail={j.detail}
@@ -130,24 +129,24 @@ export default function CalculateurCalories({ initial, preRemplissage, plans, on
           </Bloc>
 
           <Bloc titre="Quelle est ta fréquence d'exercice actuelle ?">
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {FREQUENCES.map((f) => (
-                <Choix
-                  key={f.id}
-                  actif={frequence === f.id}
-                  titre={f.label}
-                  detail={"detail" in f ? f.detail : undefined}
-                  onClick={() => { setFrequence(f.id); setErreur(null); }}
-                />
+            <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12.5, margin: "-4px 0 10px", lineHeight: 1.4 }}>
+              Nombre de séances par semaine. Une séance = 45 minutes de renforcement musculaire, ou d&apos;un autre sport (vélo, natation…).
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${SEANCES_MAX + 1}, 1fr)`, gap: 6 }}>
+              {Array.from({ length: SEANCES_MAX + 1 }, (_, n) => (
+                <Case key={n} actif={frequence === n} onClick={() => { setFrequence(n); setErreur(null); }}>{n}</Case>
               ))}
             </div>
+            <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12, margin: "10px 0 0", lineHeight: 1.4 }}>
+              * La marche ne compte pas comme exercice : elle est déjà prise en compte dans ta journée, au-dessus.
+            </p>
           </Bloc>
 
-          {frequence && frequence !== "jamais" && (
+          {frequence != null && frequence > 0 && (
             <Bloc titre="Décris ton entraînement">
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {INTENSITES.map((i) => (
-                  <Choix key={i.id} actif={intensite === i.id} titre={i.label} detail={i.detail} onClick={() => { setIntensite(i.id); setErreur(null); }} />
+                  <Choix key={i.id} actif={intensite === i.id} titre={i.label} detail={i.detail} petit={i.petit ?? undefined} onClick={() => { setIntensite(i.id); setErreur(null); }} />
                 ))}
               </div>
             </Bloc>
@@ -197,7 +196,9 @@ function Resultat({ calcul, plans, onVoirPlan, onModifier }: { calcul: CalculEnr
   const r: ResultatCalcul = calcul.resultat;
   const perte = calcul.reponses.objectif === "perte";
   const pour = perte ? "pour perdre du poids" : "pour maintenir ton poids";
-  const actuelle = calcul.reponses.frequence === "jamais" || calcul.reponses.frequence === "rarement" ? "peu" : calcul.reponses.frequence === "3-4" ? "regulier" : null;
+  const seances = lireFrequence(calcul.reponses.frequence);
+  const actuelle = seances == null ? null : seances <= 1 ? "peu" : seances <= 3 ? "regulier" : null;
+  const memePlan = r.planPeuDeSport === r.planSportRegulier;
   const ecart = horsGamme(r.sportRegulier, plans) ?? horsGamme(r.peuDeSport, plans);
 
   return (
@@ -210,14 +211,19 @@ function Resultat({ calcul, plans, onVoirPlan, onModifier }: { calcul: CalculEnr
 
       <div style={{ background: ttlHeaderGradient, borderRadius: 18, padding: "18px 18px", boxShadow: "0 10px 30px rgba(178,34,34,0.3)" }}>
         <p className="font-body" style={{ color: "rgba(255,255,255,0.8)", fontSize: 11.5, fontWeight: 700, letterSpacing: "0.06em", margin: 0 }}>
-          TON OBJECTIF CALORIQUE {pour.toUpperCase()}
+          TON PLAN CONSEILLÉ {pour.toUpperCase()}
         </p>
         <p className="font-body" style={{ color: "#fff", fontSize: 15, fontWeight: 600, margin: "10px 0 0" }}>
           Avec 2 à 3 séances de sport par semaine
           {actuelle === "regulier" && <Pastille>ta situation actuelle</Pastille>}
         </p>
-        <p className="font-body" style={{ color: "#fff", fontSize: 38, fontWeight: 800, margin: "2px 0 0", lineHeight: 1.05 }}>{kcal(r.sportRegulier)}</p>
-        <p className="font-body" style={{ color: "rgba(255,255,255,0.9)", fontSize: 13, margin: "4px 0 0" }}>Ton plan conseillé : {kcal(r.planSportRegulier)}</p>
+        <p className="font-body" style={{ color: "#fff", fontSize: 38, fontWeight: 800, margin: "2px 0 0", lineHeight: 1.05 }}>Plan {kcal(r.planSportRegulier)}</p>
+        <p className="font-body" style={{ color: "rgba(255,255,255,0.92)", fontSize: 13.5, margin: "6px 0 0" }}>
+          Ton objectif calorique exact : <strong>{kcal(r.sportRegulier)}</strong>
+        </p>
+        <p className="font-body" style={{ color: "rgba(255,255,255,0.85)", fontSize: 12.5, margin: "8px 0 0", lineHeight: 1.45 }}>
+          Suis ton plan alimentaire le mieux possible : c&apos;est lui qui te fait atteindre ton objectif.
+        </p>
       </div>
 
       <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px" }}>
@@ -225,17 +231,21 @@ function Resultat({ calcul, plans, onVoirPlan, onModifier }: { calcul: CalculEnr
           Avec 0 à 1 séance de sport par semaine
           {actuelle === "peu" && <Pastille clair>ta situation actuelle</Pastille>}
         </p>
-        <p className="font-body" style={{ color: ttlColors.text, fontSize: 24, fontWeight: 800, margin: "2px 0 0" }}>{kcal(r.peuDeSport)}</p>
+        {/* Le plan n'est écrit que s'il change : le même plan des deux côtés n'apprend rien. */}
+        {!memePlan && (
+          <p className="font-body" style={{ color: ttlColors.text, fontSize: 24, fontWeight: 800, margin: "2px 0 0" }}>Plan {kcal(r.planPeuDeSport)}</p>
+        )}
+        <p className="font-body" style={{ color: memePlan ? ttlColors.text : ttlColors.muted, fontSize: memePlan ? 15 : 13, fontWeight: memePlan ? 700 : 400, margin: "4px 0 0" }}>
+          Ton objectif calorique exact : {kcal(r.peuDeSport)}
+        </p>
         <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12.5, margin: "2px 0 0" }}>
-          {/* Le plan n'est cité que s'il change : le même plan des deux côtés n'apprend rien. */}
-          {r.planPeuDeSport !== r.planSportRegulier && <>Plan conseillé : {kcal(r.planPeuDeSport)}. </>}
           À suivre une semaine où tu ne peux pas t&apos;entraîner (blessure, imprévu…).
         </p>
       </div>
 
       <div className="font-body" style={{ background: "rgba(178,34,34,0.08)", border: "1px solid rgba(178,34,34,0.35)", borderRadius: 14, padding: "12px 14px", color: ttlColors.text, fontSize: 13, lineHeight: 1.5 }}>
-        <strong>⚠️ Attention :</strong> cet objectif calorique change quand tu perds du poids. Et quand tu voudras entrer dans une phase de maintien,
-        refais ton calcul : il s&apos;adaptera à ton évolution.
+        <strong>⚠️ Attention :</strong> cet objectif calorique est à recalculer tous les mois, selon que tu souhaites
+        continuer à perdre du poids ou être dans une phase de maintien.
       </div>
 
       {ecart === "sous" && (
@@ -277,9 +287,10 @@ function Methode() {
       {ouverte && (
         <div className="font-body" style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", marginTop: 10, color: ttlColors.textSoft, fontSize: 12.5, lineHeight: 1.55 }}>
           <p style={{ margin: "0 0 6px" }}><strong>1.</strong> Ton métabolisme de base avec la formule de Mifflin-St Jeor, la plus fiable aujourd&apos;hui : 10 × poids + 6,25 × taille − 5 × âge − 161.</p>
-          <p style={{ margin: "0 0 6px" }}><strong>2.</strong> Multiplié selon ta journée de travail (de 1,2 pour sédentaire à 1,5 pour modérément active).</p>
+          <p style={{ margin: "0 0 6px" }}><strong>2.</strong> Multiplié selon ta journée de travail (de 1,2 pour sédentaire à 1,5 pour active).</p>
           <p style={{ margin: "0 0 6px" }}><strong>3.</strong> Plus les calories de tes séances de 45 minutes, selon leur intensité.</p>
-          <p style={{ margin: 0 }}><strong>4.</strong> Pour perdre du poids : −15 %, sans jamais descendre sous ton métabolisme de base.</p>
+          <p style={{ margin: "0 0 6px" }}><strong>4.</strong> Pour perdre du poids : −15 %, sans jamais descendre sous ton métabolisme de base.</p>
+          <p style={{ margin: 0 }}><strong>5.</strong> Ton plan est le plus proche de ton objectif : jusqu&apos;à 49 kcal au-dessus d&apos;un plan, tu restes sur ce plan ; à partir de 50, tu prends le plan du dessus.</p>
         </div>
       )}
     </div>
@@ -316,18 +327,17 @@ function Champ({ label, unite, valeur, onChange, exemple, decimal }: { label: st
   );
 }
 
-function Choix({ actif, bloque, titre, badge, detail, aDroite, onClick }: {
-  actif: boolean; bloque?: boolean; titre: string; badge?: string; detail?: string; aDroite?: string; onClick: () => void;
+function Choix({ actif, titre, badge, detail, petit, aDroite, onClick }: {
+  actif: boolean; titre: string; badge?: string; detail?: string; petit?: string; aDroite?: string; onClick: () => void;
 }) {
   return (
     <button
-      onClick={bloque ? undefined : onClick}
-      disabled={bloque}
+      onClick={onClick}
       aria-pressed={actif}
       className="font-body"
       style={{
         display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left",
-        cursor: bloque ? "not-allowed" : "pointer", opacity: bloque ? 0.4 : 1,
+        cursor: "pointer",
         background: actif ? "rgba(178,34,34,0.12)" : ttlColors.card,
         border: `1.5px solid ${actif ? ttlColors.red : ttlColors.cardBorder}`,
         borderRadius: 14, padding: "11px 12px",
@@ -342,10 +352,30 @@ function Choix({ actif, bloque, titre, badge, detail, aDroite, onClick }: {
           {badge && <span style={{ marginLeft: 6, color: ttlColors.redBright, fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap" }}>{badge}</span>}
         </span>
         {detail && <span style={{ display: "block", color: ttlColors.muted, fontSize: 12.5, marginTop: 2, lineHeight: 1.35 }}>{detail}</span>}
+        {petit && <span style={{ display: "block", color: ttlColors.redBright, fontSize: 11, fontWeight: 600, marginTop: 2 }}>{petit}</span>}
       </span>
       {aDroite && (
         <span style={{ flexShrink: 0, width: 78, textAlign: "right", color: ttlColors.textSoft, fontSize: 11.5, fontWeight: 700, lineHeight: 1.25 }}>👟 {aDroite}</span>
       )}
+    </button>
+  );
+}
+
+/** Une case de la ligne 0 à 7 (fréquence d'exercice). */
+function Case({ actif, onClick, children }: { actif: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={actif}
+      className="font-body"
+      style={{
+        height: 42, borderRadius: 10, cursor: "pointer", fontSize: 16, fontWeight: 800,
+        background: actif ? ttlColors.red : ttlColors.card,
+        color: actif ? "#fff" : ttlColors.text,
+        border: `1.5px solid ${actif ? ttlColors.red : ttlColors.cardBorder}`,
+      }}
+    >
+      {children}
     </button>
   );
 }

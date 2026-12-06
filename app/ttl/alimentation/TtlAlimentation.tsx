@@ -144,8 +144,8 @@ function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur 
               s'il mène à un autre plan : sinon il ne change rien pour elle. */}
           {calcul.resultat.planPeuDeSport !== calcul.resultat.planSportRegulier && (
           <p className="font-body" style={{ background: ttlColors.card, border: `1px dashed ${ttlColors.cardBorder}`, borderRadius: 12, padding: "9px 12px", color: ttlColors.textSoft, fontSize: 12.5, lineHeight: 1.4, margin: "0 0 8px" }}>
-            Pas pu faire de séance cette semaine ? Ton apport conseillé : <strong style={{ color: ttlColors.text }}>{formatKcal(calcul.resultat.peuDeSport)}</strong>
-            {" "}(plan {formatKcal(calcul.resultat.planPeuDeSport)}).
+            Pas pu faire de séance cette semaine ? Ton plan conseillé : <strong style={{ color: ttlColors.text }}>{formatKcal(calcul.resultat.planPeuDeSport)}</strong>
+            {" "}(objectif exact {formatKcal(calcul.resultat.peuDeSport)}).
           </p>
           )}
           <button
@@ -160,7 +160,7 @@ function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur 
                 Ton plan conseillé : {formatKcal(calcul.resultat.planSportRegulier)}
               </span>
               <span style={{ display: "block", color: ttlColors.muted, fontSize: 12, marginTop: 2 }}>
-                Ton objectif : {formatKcal(calcul.resultat.sportRegulier)} · touche pour recalculer
+                Ton objectif exact : {formatKcal(calcul.resultat.sportRegulier)} · touche pour recalculer
               </span>
             </span>
             <span style={{ color: ttlColors.redBright, fontSize: 22, fontWeight: 700 }}>›</span>

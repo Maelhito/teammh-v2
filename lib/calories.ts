@@ -8,8 +8,9 @@
  *   3. + les calories des séances : (MET − 1) × poids × 0,75 h par séance de 45 min,
  *      ramenées à la journée (÷ 7). On ne compte que le surplus au-dessus du repos
  *      (MET − 1), puisque le repos est déjà dans le métabolisme de base.
- *   4. Perte de poids : −15 % ; maintien : 0 %. Jamais sous le métabolisme de base :
- *      ni l'objectif calorique, ni le plan alimentaire conseillé.
+ *   4. Perte de poids : −15 % ; maintien : 0 %. L'objectif calorique ne descend
+ *      jamais sous le métabolisme de base.
+ *   5. Plan conseillé : le plus proche de l'objectif (voir planLePlusProche).
  *
  * Deux objectifs sont donnés : « 0 à 1 séance par semaine » (calculé sur 0,5)
  * et « 2 à 3 séances par semaine » (calculé sur 2,5). Le second est celui mis
@@ -19,24 +20,25 @@
  * refait toujours le calcul elle-même.
  */
 
+/**
+ * Journée de travail. Les ids restent ceux du premier calculateur (6 déc. 2026)
+ * pour relire les calculs déjà enregistrés : « legere » s'affiche maintenant
+ * « Modérément active » et « moderee » s'affiche « Active ». Plus de « Très
+ * active » : la grille s'arrête à 12 000 pas (décision de Mael).
+ */
 export const JOURNEES = [
-  { id: "sedentaire", facteur: 1.2, label: "Sédentaire", detail: "Principalement assise : bureau, télétravail, accueil, conduite…", pas: "Moins de 6 000 pas", recommande: true, bloque: false },
-  { id: "legere", facteur: 1.35, label: "Légèrement active", detail: "Un peu de marche dans la journée : enseignante, commerce, coiffeuse…", pas: "6 000 à 10 000 pas", recommande: false, bloque: false },
-  { id: "moderee", facteur: 1.5, label: "Modérément active", detail: "Debout la plupart de la journée : infirmière, serveuse, aide-soignante…", pas: "10 000 à 12 000 pas", recommande: false, bloque: false },
-  { id: "elevee", facteur: 1.65, label: "Très active", detail: "Travail physique : construction, agriculture, déménagement…", pas: "Plus de 12 000 pas", recommande: false, bloque: true },
+  { id: "sedentaire", facteur: 1.2, label: "Sédentaire", detail: "Principalement assise : bureau, télétravail, accueil, conduite…", pas: "Moins de 6 000 pas", recommande: true },
+  { id: "legere", facteur: 1.35, label: "Modérément active", detail: "Marche dans la journée : enseignante, commerce, coiffeuse…", pas: "6 000 à 10 000 pas", recommande: false },
+  { id: "moderee", facteur: 1.5, label: "Active", detail: "Debout la plupart du temps / marche : infirmière, serveuse, aide-soignante…", pas: "10 000 à 12 000 pas", recommande: false },
 ] as const;
 
-export const FREQUENCES = [
-  { id: "jamais", label: "Jamais" },
-  { id: "rarement", label: "Rarement", detail: "moins d'1 fois par semaine" },
-  { id: "1-2", label: "1 à 2 fois par semaine" },
-  { id: "3-4", label: "3 à 4 fois par semaine" },
-] as const;
+/** Fréquence d'exercice : nombre de séances par semaine, de 0 à 7 (cases à cocher). */
+export const SEANCES_MAX = 7;
 
 /** Intensité des séances. MET : dépense pendant l'effort, en multiples du repos. */
 export const INTENSITES = [
-  { id: "leger", met: 3.5, label: "Léger", detail: "Marche, yoga, étirements, vélo tranquille…" },
-  { id: "modere", met: 6, label: "Modéré", detail: "Salle de sport, natation, jogging, sport collectif ou de loisir…" },
+  { id: "leger", met: 3.5, label: "Léger", detail: "Yoga, étirements, pilates, vélo tranquille…", petit: null },
+  { id: "modere", met: 6, label: "Modéré", detail: "Salle de sport, natation, jogging, sport collectif ou de loisir…", petit: "Séances de l'application" },
 ] as const;
 
 export const OBJECTIFS_CALORIES = [
@@ -45,9 +47,18 @@ export const OBJECTIFS_CALORIES = [
 ] as const;
 
 export type JourneeId = (typeof JOURNEES)[number]["id"];
-export type FrequenceId = (typeof FREQUENCES)[number]["id"];
 export type IntensiteId = (typeof INTENSITES)[number]["id"];
 export type ObjectifCaloriesId = (typeof OBJECTIFS_CALORIES)[number]["id"];
+
+/**
+ * Séances par semaine. Les premiers calculs enregistraient une tranche
+ * (« jamais », « rarement », « 1-2 », « 3-4 ») : on la ramène à un nombre.
+ */
+export function lireFrequence(v: unknown): number | null {
+  if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= SEANCES_MAX) return v;
+  const anciennes: Record<string, number> = { jamais: 0, rarement: 0, "1-2": 1, "3-4": 3 };
+  return typeof v === "string" && v in anciennes ? anciennes[v] : null;
+}
 
 /** Durée comptée pour une séance (décision de Mael, 6 déc. 2026). */
 export const DUREE_SEANCE_H = 0.75;
@@ -60,8 +71,9 @@ export interface ReponsesCalcul {
   taille: number;
   poids: number;
   journee: JourneeId;
-  frequence: FrequenceId;
-  /** Absent quand la cliente ne fait jamais de sport. */
+  /** Séances par semaine, de 0 à 7. */
+  frequence: number;
+  /** Absent quand la cliente ne fait aucune séance. */
   intensite: IntensiteId | null;
   objectif: ObjectifCaloriesId;
 }
@@ -93,10 +105,10 @@ export function verifierReponses(r: Partial<Record<keyof ReponsesCalcul, unknown
     if (typeof v !== "number" || !Number.isFinite(v)) return `Indique ${noms[cle]}.`;
     if (v < b.min || v > b.max) return `Vérifie ${noms[cle]} : entre ${b.min} et ${b.max} ${b.unite}.`;
   }
-  const journee = JOURNEES.find((j) => j.id === r.journee);
-  if (!journee || journee.bloque) return "Choisis comment se passe ta journée de travail.";
-  if (!FREQUENCES.some((f) => f.id === r.frequence)) return "Indique ta fréquence d'exercice actuelle.";
-  if (r.frequence !== "jamais" && !INTENSITES.some((i) => i.id === r.intensite)) return "Décris ton entraînement : léger ou modéré.";
+  if (!JOURNEES.some((j) => j.id === r.journee)) return "Choisis comment se passe ta journée de travail.";
+  const frequence = lireFrequence(r.frequence);
+  if (frequence == null) return "Coche ta fréquence d'exercice actuelle.";
+  if (frequence > 0 && !INTENSITES.some((i) => i.id === r.intensite)) return "Décris ton entraînement : léger ou modéré.";
   if (!OBJECTIFS_CALORIES.some((o) => o.id === r.objectif)) return "Choisis ton objectif.";
   return null;
 }
@@ -106,19 +118,18 @@ function arrondir10(n: number): number {
 }
 
 /**
- * Plan le plus proche ; à égale distance, le plus bas en perte de poids.
- * RÈGLE DE MAEL : jamais sous le métabolisme de base. Seuls les plans au moins
- * égaux au `plancher` sont proposés (s'il n'y en a aucun, le plus grand plan).
+ * RÈGLE DE MAEL (6 déc. 2026) : toujours le plan le plus proche de l'objectif.
+ * De 0 à 49 kcal au-dessus d'un plan, on reste sur ce plan ; à partir de 50,
+ * on passe au plan du dessus (1 448 → 1 400, 1 450 → 1 500).
  */
-export function planLePlusProche(apport: number, plans: readonly number[], versLeBas: boolean, plancher = 0): number {
-  const tous = [...plans].sort((a, b) => a - b);
-  const autorises = tous.filter((p) => p >= plancher);
-  const tries = autorises.length ? autorises : tous.slice(-1);
+export function planLePlusProche(apport: number, plans: readonly number[]): number {
+  const tries = [...plans].sort((a, b) => a - b);
   let plan = tries[0] ?? apport;
   for (const p of tries) {
     const ecart = Math.abs(p - apport);
     const meilleur = Math.abs(plan - apport);
-    if (ecart < meilleur || (ecart === meilleur && !versLeBas)) plan = p;
+    // À égale distance (pile au milieu), le plan du dessus.
+    if (ecart < meilleur || (ecart === meilleur && p > plan)) plan = p;
   }
   return plan;
 }
@@ -126,7 +137,7 @@ export function planLePlusProche(apport: number, plans: readonly number[], versL
 export function calculerCalories(r: ReponsesCalcul, plans: readonly number[]): ResultatCalcul {
   const journee = JOURNEES.find((j) => j.id === r.journee) ?? JOURNEES[0];
   const objectif = OBJECTIFS_CALORIES.find((o) => o.id === r.objectif) ?? OBJECTIFS_CALORIES[0];
-  // Les séances TTL sont du renforcement : sans sport aujourd'hui, on les compte en « modéré ».
+  // Les séances TTL sont du renforcement : sans séance aujourd'hui, on les compte en « modéré ».
   const intensite = INTENSITES.find((i) => i.id === r.intensite) ?? INTENSITES[1];
 
   const metabolismeBase = 10 * r.poids + 6.25 * r.taille - 5 * r.age - 161;
@@ -140,14 +151,13 @@ export function calculerCalories(r: ReponsesCalcul, plans: readonly number[]): R
 
   const peuDeSport = objectifPour(SEANCES_PEU);
   const sportRegulier = objectifPour(SEANCES_REGULIER);
-  const versLeBas = objectif.id === "perte";
 
   return {
     metabolismeBase: arrondir10(metabolismeBase),
     peuDeSport,
     sportRegulier,
-    planPeuDeSport: planLePlusProche(peuDeSport, plans, versLeBas, metabolismeBase),
-    planSportRegulier: planLePlusProche(sportRegulier, plans, versLeBas, metabolismeBase),
+    planPeuDeSport: planLePlusProche(peuDeSport, plans),
+    planSportRegulier: planLePlusProche(sportRegulier, plans),
   };
 }
 

@@ -126,10 +126,10 @@ export default async function TtlProfilPage() {
           <Link href="/ttl/alimentation?calculateur=1" style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", marginTop: 12 }}>
             <span style={{ fontSize: 22 }}>🔥</span>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span className="font-body" style={{ display: "block", color: ttlColors.muted, fontSize: 12 }}>Mon apport journalier</span>
+              <span className="font-body" style={{ display: "block", color: ttlColors.muted, fontSize: 12 }}>{calories.calcul ? "Mon plan conseillé · 2 à 3 séances par semaine" : "Mon apport journalier"}</span>
               <span className="font-body" style={{ display: "block", color: ttlColors.text, fontSize: 14, fontWeight: 700, marginTop: 2 }}>
                 {calories.calcul
-                  ? `${calories.calcul.resultat.sportRegulier.toLocaleString("fr-FR")} kcal avec 2 à 3 séances par semaine`
+                  ? `Plan ${calories.calcul.resultat.planSportRegulier.toLocaleString("fr-FR")} kcal · objectif ${calories.calcul.resultat.sportRegulier.toLocaleString("fr-FR")} kcal`
                   : "Calculer mon apport journalier"}
               </span>
             </span>
