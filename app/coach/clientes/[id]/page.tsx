@@ -1656,13 +1656,14 @@ export default function ClienteFichePage() {
           )}
           {/*
             Un vrai lien, pas un bouton : la route pose le cookie d'aperçu et
-            redirige elle-même vers l'app de la cliente. Le `window.open()`
-            d'avant partait après deux requêtes et se faisait bloquer.
+            redirige elle-même vers l'app de la cliente. Même onglet — un
+            `target="_blank"` ne s'ouvre nulle part quand l'app tourne en PWA
+            installée sur téléphone (pas d'onglet à ouvrir), d'où le clic qui
+            ne faisait « rien ». Le retour se fait via le bandeau d'aperçu
+            (PreviewBanner, bouton « Quitter »).
           */}
           <a
             href={`/api/coach/clientes/${id}/preview`}
-            target="_blank"
-            rel="noopener"
             style={{ padding: "9px 16px", borderRadius: 8, border: "1px solid #7C3AED", backgroundColor: "#fff", color: "#7C3AED", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "system-ui", textDecoration: "none", display: "inline-flex", alignItems: "center" }}
           >
             👁 Voir comme cliente

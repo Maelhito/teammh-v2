@@ -15,13 +15,31 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
  * La destination est décidée ici, côté serveur, car elle dépend de l'offre de
  * la cliente : l'app TTL (/ttl) n'est pas l'app TTM (/dashboard).
  */
+/**
+ * Une erreur ici doit se VOIR : un `NextResponse.json({...}, {status: 403})`
+ * s'affiche comme une page quasi blanche (juste `{"error":"..."}` en tout
+ * petit) — pile ce qu'un coach décrit comme « ça charge et ça renvoie sur
+ * rien ». On renvoie donc toujours une page HTML lisible, avec un lien pour
+ * revenir.
+ */
+function pageErreur(message: string, status: number) {
+  return new NextResponse(
+    `<!doctype html><html lang="fr"><meta charset="utf-8">` +
+      `<body style="font-family:system-ui;padding:32px;color:#1a1a1a">` +
+      `<p style="font-size:15px;font-weight:700">${message}</p>` +
+      `<a href="/coach/clientes" style="color:#7C3AED">← Retour à la liste des clientes</a>` +
+      `</body></html>`,
+    { status, headers: { "Content-Type": "text/html; charset=utf-8" } }
+  );
+}
+
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const coach = await checkCoachAccess();
-  if (!coach) return NextResponse.json({ error: "Non autorisé" }, { status: 403 });
+  if (!coach) return pageErreur("Session expirée — reconnecte-toi puis réessaie.", 403);
 
   const { id } = await params;
   if (!(await coachPeutVoirCliente(coach, id))) {
-    return NextResponse.json({ error: "Cette cliente ne t'est pas attribuée." }, { status: 403 });
+    return pageErreur("Cette cliente ne t'est pas attribuée.", 403);
   }
 
   const admin = createSupabaseAdminClient();
