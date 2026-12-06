@@ -1,12 +1,17 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ttlColors } from "@/lib/ttl-theme";
 import type { TtlRecette } from "@/lib/ttl";
 import { JOURS, bilanJour, creneauDe, groupeDuJour, type BatchCooking } from "@/lib/batch-cooking";
 import PhotoPlat from "@/app/ttl/alimentation/PhotoPlat";
+import LecteurPages from "@/app/ttl/alimentation/LecteurPages";
 
 /**
- * Accueil TTL : le jour de batch cooking d'aujourd'hui. Chaque repas mène à sa
- * recette ; le bas de la carte ouvre la journée dans « Ma semaine ».
+ * Accueil TTL : le jour de batch cooking d'aujourd'hui. Toucher un repas ouvre
+ * l'image de sa recette, seule (pas de défilement vers d'autres recettes) ; le
+ * bas de la carte ouvre la journée dans « Ma semaine ».
  * `jour` : 0 = lundi, dans le fuseau de la cliente.
  */
 export default function TtlBatchDuJour({ batch, recettes, jour, plan }: { batch: BatchCooking; recettes: TtlRecette[]; jour: number; plan: number | null }) {
@@ -15,6 +20,16 @@ export default function TtlBatchDuJour({ batch, recettes, jour, plan }: { batch:
   const menu = batch.semaine[String(groupe)] ?? {};
   const bilan = bilanJour(batch, groupe, parId, plan);
   const vide = bilan.manquants === batch.creneaux.length;
+  const [ouverte, setOuverte] = useState<TtlRecette | null>(null);
+  const recettesDuJour = batch.creneaux.map((c) => (menu[c] ? parId.get(menu[c]!) : undefined)).filter((r): r is TtlRecette => !!r);
+
+  // Pour que la recette s'ouvre tout de suite : ses images sont chargées en avance.
+  const cleImages = recettesDuJour.map((r) => r.photo_url).join("|");
+  useEffect(() => {
+    if (!cleImages) return;
+    const t = setTimeout(() => { for (const url of cleImages.split("|")) { const im = new Image(); im.src = url; } }, 800);
+    return () => clearTimeout(t);
+  }, [cleImages]);
 
   return (
     <div style={{ marginBottom: 22 }}>
@@ -36,14 +51,14 @@ export default function TtlBatchDuJour({ batch, recettes, jour, plan }: { batch:
               const r = menu[c] ? parId.get(menu[c]!) : undefined;
               const ligne: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", textDecoration: "none", borderTop: i ? `1px solid ${ttlColors.cardBorder}` : "none" };
               return r ? (
-                <Link key={c} href={`/ttl/alimentation?recette=${r.id}`} style={ligne}>
+                <button key={c} onClick={() => setOuverte(r)} aria-label={`Ouvrir la recette ${r.titre}`} style={{ ...ligne, width: "100%", textAlign: "left", background: "none", border: "none", borderTop: ligne.borderTop, cursor: "zoom-in" }}>
                   <PhotoPlat recette={r} style={{ width: 46, height: 46, borderRadius: "50%" }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span className="font-body" style={{ display: "block", color: ttlColors.redBright, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.03em" }}>{k.label.toUpperCase()}</span>
                     <span className="font-body" style={{ display: "block", color: ttlColors.text, fontSize: 13.5, fontWeight: 700, lineHeight: 1.25, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.titre}</span>
                   </span>
                   <span className="font-body" style={{ color: ttlColors.muted, fontSize: 18 }}>›</span>
-                </Link>
+                </button>
               ) : (
                 <Link key={c} href={`/ttl/alimentation?jour=${jour}`} style={ligne}>
                   <span style={{ width: 46, height: 46, borderRadius: "50%", border: `1.5px dashed ${ttlColors.muted}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{k.emoji}</span>
@@ -62,6 +77,10 @@ export default function TtlBatchDuJour({ batch, recettes, jour, plan }: { batch:
           </>
         )}
       </div>
+
+      {ouverte && (
+        <LecteurPages titre={ouverte.titre} libelle="Recette" pages={[ouverte.photo_url]} depart={0} onClose={() => setOuverte(null)} />
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFIS, NB_CASES, RECOMPENSE, TAILLE, calculerBingo, type EtatBingo } from "@/lib/bingo-decembre";
 import { ttlColors } from "@/lib/ttl-theme";
+import TtlEnTeteRepliable from "@/components/TtlEnTeteRepliable";
 
 const ROUGE = "#B22222";
 const VERT = "#4ADE80";
@@ -165,7 +166,11 @@ export default function BingoDecembre({ etatInitial, prenom, lectureSeule = fals
     <section ref={racine} id="bingo-decembre" style={{ scrollMarginTop: 70 }}>
       <style>{CSS}</style>
 
-      {/* ── En-tête de section, comme « Cette semaine » et « Tâches » ── */}
+      {/* ── En-tête de section : sur TTL, le même que « Mon parcours » (bouton tout à droite) ── */}
+      {app === "ttl" ? (
+        <TtlEnTeteRepliable titre="Bingo de décembre 🎄" compteur={`${etat.nbCochees}/25`} ouvert={ouvert} onBasculer={() => basculerAffichage(!ouvert)} style={{ margin: "0 0 12px" }} />
+      ) : (
+      /* ── TTM : en-tête de section, comme « Cette semaine » et « Tâches » ── */
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: `24px ${T.marge}px 10px` }}>
         <span style={{ display: "inline-block", width: 3, height: 18, backgroundColor: ROUGE, borderRadius: 2, flexShrink: 0 }} />
         <h2 className="font-title" style={{ fontSize: "1.1rem", color: T.titre, lineHeight: 1, letterSpacing: "0.06em", margin: 0 }}>
@@ -183,6 +188,7 @@ export default function BingoDecembre({ etatInitial, prenom, lectureSeule = fals
           </svg>
         </button>
       </div>
+      )}
 
       {ouvert && (
         <div style={{ padding: `0 ${T.marge}px 4px` }} className="bgd-apparition">

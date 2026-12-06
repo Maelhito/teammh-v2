@@ -179,7 +179,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
 
           {/* 🎄 Bingo de décembre — tout en haut de l'accueil TTL (éphémère) */}
           {bingo && (
-            <div style={{ marginTop: -24, marginBottom: 22 }}>
+            <div style={{ marginBottom: 22 }}>
               <BingoDecembre etatInitial={bingo} prenom={firstName || "toi"} lectureSeule={isPreview && process.env.NODE_ENV !== "development"} app="ttl" />
             </div>
           )}
@@ -228,7 +228,11 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
 
           {/* Le jour de batch cooking, dès que sa semaine est en place (onglet « Ma semaine »). */}
           {batchCooking && (
-            <TtlBatchDuJour batch={batchCooking} recettes={recettes} jour={jourSemaine} plan={calories.calcul?.resultat.planSportRegulier ?? null} />
+            <TtlBatchDuJour
+              batch={batchCooking}
+              // Seulement les recettes de sa semaine : la carte est rendue dans le navigateur.
+              recettes={recettes.filter((r) => Object.values(batchCooking.semaine).some((menu) => Object.values(menu ?? {}).includes(r.id)))}
+              jour={jourSemaine} plan={calories.calcul?.resultat.planSportRegulier ?? null} />
           )}
 
           {mission && (
