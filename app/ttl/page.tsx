@@ -9,7 +9,6 @@ import {
   computeCurrentPeriode,
   getChoixProgramme,
   programmeDeLaPeriode,
-  computeCurrentSemaine,
   joursDepuisDebut,
   getRecettes,
   recetteDuJour as tirerRecetteDuJour,
@@ -17,6 +16,7 @@ import {
   getSeancesProgress,
   getTtlQuestionnaire,
   getCalculCalories,
+  getBatchCooking,
 } from "@/lib/ttl";
 import { computeTtlParcours, ttlParcoursTermine } from "@/lib/ttl-unlock";
 import { ttlObjectifLabel, ttlObjectifEmoji, ttlObjectifTagline } from "@/lib/ttl-objectifs";
@@ -30,7 +30,7 @@ import TtlHeader from "@/components/TtlHeader";
 import TtlBottomNav from "@/components/TtlBottomNav";
 import TtlParcoursTimeline from "@/components/TtlParcoursTimeline";
 import PreviewBanner from "@/components/PreviewBanner";
-import { TtlProgressRing, TtlSectionTitle } from "@/components/TtlUI";
+import { TtlProgressRing } from "@/components/TtlUI";
 import PushSubscriber from "@/components/PushSubscriber";
 import TtlWelcomePopup from "@/components/TtlWelcomePopup";
 import InstallAppBanner from "@/components/InstallAppBanner";
@@ -42,6 +42,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 // ⭐ Campagne avis Google — 3 jours, se coupe seule le 8 décembre 2026.
 import AvisGooglePopup from "@/components/AvisGooglePopup";
 import TtlRappelMesures from "@/components/TtlRappelMesures";
+import TtlParcoursRepliable from "@/components/TtlParcoursRepliable";
+import TtlBatchDuJour from "@/components/TtlBatchDuJour";
 import { getRappelMesures } from "@/lib/mesures-rappel";
 import { campagneAvisOuverte } from "@/lib/avis-google-campagne";
 
@@ -72,7 +74,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   const bingoPromesse = chargerBingoAccueil(createSupabaseAdminClient(), userId, fuseau);
   const periode = offre?.date_debut ? computeCurrentPeriode(offre.date_debut, aujourdhui) : 1;
 
-  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories, rappelMesures] = await Promise.all([
+  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories, rappelMesures, batchCooking] = await Promise.all([
     getOnboardingModules(),
     userId ? getWatchedVideoIds(userId) : Promise.resolve(new Set<string>()),
     getProgrammes(),
@@ -84,7 +86,10 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getChoixProgramme(userId, periode) : Promise.resolve(null),
     userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
     userId ? getRappelMesures(userId, aujourdhui) : Promise.resolve({ du: false, joursDepuis: null }),
+    userId ? getBatchCooking(userId) : Promise.resolve(null),
   ]);
+  // Jour de la semaine chez la cliente (0 = lundi), pour son batch cooking du jour.
+  const jourSemaine = (new Date(`${aujourdhui}T12:00:00Z`).getUTCDay() + 6) % 7;
 
   const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
   const totalModules = modules.length;
@@ -94,7 +99,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   const currentModule = currentModuleIndex >= 0 ? modules[currentModuleIndex] : null;
   const onboardingDone = ttlParcoursTermine(etats);
 
-  const currentSemaine = offre?.date_debut ? computeCurrentSemaine(offre.date_debut, aujourdhui) : 1;
+  /** Un programme dure 4 semaines : la progression du mois se compte sur les 4. */
+  const SEMAINES_PAR_PERIODE = 4;
   const currentProgramme = programmeDeLaPeriode(programmes, periode, choixId);
 
   const recetteDuJour = tirerRecetteDuJour(recettes, aujourdhui);
@@ -110,15 +116,19 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
       : null;
 
   // Une fois le démarrage fini : le programme du mois
-  let mission: { title: string; subtitle: string; progress: number; href: string } | null = null;
+  let mission: { title: string; subtitle: string; detail: string; progress: number; href: string } | null = null;
   if (!etapeSuivante && currentProgramme && currentProgramme.videos.length > 0) {
-    const validatedThisWeek = currentProgramme.videos.filter((v) =>
-      seancesProgress.some((p) => p.video_id === v.id && p.periode === periode && p.semaine === currentSemaine)
-    ).length;
+    // Progression sur le mois entier : les séances validées sur les 4 semaines de la période.
+    const ids = new Set(currentProgramme.videos.map((v) => v.id));
+    const validees = new Set(
+      seancesProgress.filter((p) => ids.has(p.video_id) && p.periode === periode).map((p) => `${p.semaine}:${p.video_id}`)
+    ).size;
+    const aFaire = currentProgramme.videos.length * SEMAINES_PAR_PERIODE;
     mission = {
       title: "Ton programme du mois",
       subtitle: currentProgramme.titre || "Programme du mois",
-      progress: validatedThisWeek / currentProgramme.videos.length,
+      detail: `${validees} / ${aFaire} séances ce mois-ci`,
+      progress: Math.min(1, validees / aFaire),
       href: "/ttl/sport",
     };
   }
@@ -202,8 +212,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
           <TtlRappelMesures rappel={rappelMesures} />
 
           {totalModules > 0 && (
-            <div id="parcours" style={{ scrollMarginTop: 20, marginBottom: 22 }}>
-              <TtlSectionTitle count={`${completedModules}/${totalModules}`}>Mon parcours</TtlSectionTitle>
+            <TtlParcoursRepliable termine={onboardingDone} count={`${completedModules}/${totalModules}`}>
 
               {locked === "1" && (
                 <div className="font-body" style={{ marginBottom: 16, backgroundColor: ttlColors.card, border: "1px solid rgba(230,57,70,0.35)", borderRadius: 10, padding: "12px 16px" }}>
@@ -214,13 +223,12 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
               )}
 
               <TtlParcoursTimeline modules={modules} etats={etats} />
+            </TtlParcoursRepliable>
+          )}
 
-              <div style={{ background: "rgba(178,34,34,0.08)", border: "1px solid rgba(178,34,34,0.3)", borderRadius: 16, padding: 14, marginTop: 4 }}>
-                <p className="font-body" style={{ color: ttlColors.textSoft, fontSize: 12, margin: 0 }}>
-                  Chaque module se débloque automatiquement une fois le précédent terminé.
-                </p>
-              </div>
-            </div>
+          {/* Le jour de batch cooking, dès que sa semaine est en place (onglet « Ma semaine »). */}
+          {batchCooking && (
+            <TtlBatchDuJour batch={batchCooking} recettes={recettes} jour={jourSemaine} plan={calories.calcul?.resultat.planSportRegulier ?? null} />
           )}
 
           {mission && (
@@ -231,7 +239,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
                 </TtlProgressRing>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p className="font-body" style={{ color: ttlColors.redBright, fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", margin: "0 0 4px" }}>{mission.title.toUpperCase()}</p>
-                  <p className="font-body" style={{ color: ttlColors.text, fontSize: 14.5, fontWeight: 600, margin: "0 0 10px", lineHeight: 1.3 }}>{mission.subtitle}</p>
+                  <p className="font-body" style={{ color: ttlColors.text, fontSize: 14.5, fontWeight: 600, margin: 0, lineHeight: 1.3 }}>{mission.subtitle}</p>
+                  <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12, margin: "3px 0 10px" }}>{mission.detail}</p>
                   <div style={{ background: ttlColors.red, borderRadius: 10, padding: "8px 0", textAlign: "center" }}>
                     <span className="font-body" style={{ color: "#fff", fontSize: 12, fontWeight: 700 }}>Continuer →</span>
                   </div>

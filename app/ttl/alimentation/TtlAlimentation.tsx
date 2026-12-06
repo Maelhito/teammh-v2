@@ -26,6 +26,8 @@ interface Props {
   ouvrirCalculateur?: boolean;
   /** Son batch cooking (onglet « Ma semaine »), ou null tant qu'elle n'a pas choisi son modèle. */
   batchCooking: BatchCooking | null;
+  /** Jour à ouvrir d'emblée dans « Ma semaine » (0 = lundi). */
+  jourInitial?: number | null;
 }
 
 /** Repas en cours de remplissage depuis « Ma semaine » : l'onglet Recettes sert alors à choisir. */
@@ -42,14 +44,14 @@ function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
 }
 
-export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur, batchCooking }: Props) {
+export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur, batchCooking, jourInitial }: Props) {
   const router = useRouter();
   const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categories.length > 0) ?? null;
   const [onglet, setOnglet] = useState(aOuvrir ? ONGLET_RECETTES : ouvrirCalculateur ? ONGLET_PLANS : ONGLET_SEMAINE);
 
   // Batch cooking : la semaine, le jour ouvert, et le repas en cours de choix.
   const [batch, setBatch] = useState<BatchCooking | null>(batchCooking);
-  const [jourOuvert, setJourOuvert] = useState<number | null>(null);
+  const [jourOuvert, setJourOuvert] = useState<number | null>(batchCooking && !aOuvrir ? jourInitial ?? null : null);
   const [ajout, setAjout] = useState<Ajout | null>(null);
   const [recetteVue, setRecetteVue] = useState<TtlRecette | null>(null);
   const [erreurSemaine, setErreurSemaine] = useState<string | null>(null);
