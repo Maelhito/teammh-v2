@@ -1,13 +1,30 @@
 import type { TtlModule } from "@/lib/ttl";
 
+/**
+ * Le module « Comment calculer mon apport journalier » porte le calculateur de
+ * calories. Repéré par son identifiant (et non par sa place ou son titre) : le
+ * renommer ou le déplacer depuis l'admin ne casse rien.
+ */
+export const TTL_MODULE_CALCULATEUR_ID = "1ab30773-ca00-4d3f-b8c8-7c1c58f61a46";
+
+/** Un devoir à faire dans le module, en plus des vidéos. */
+export type TtlDevoir = "questionnaire" | "calculateur";
+
+export interface TtlDevoirsFaits {
+  questionnaire: boolean;
+  calculateur: boolean;
+}
+
 export interface TtlEtatModule {
-  /** Le module a du contenu (une vidéo, ou le questionnaire). Sinon : « Bientôt disponible », verrouillé. */
+  /** Le module a du contenu (une vidéo, ou un devoir). Sinon : « Bientôt disponible », verrouillé. */
   pret: boolean;
   /** Le premier module porte le questionnaire de démarrage : c'est le premier devoir. */
   avecQuestionnaire: boolean;
+  /** Devoir du module : questionnaire (module 1), calculateur de calories (module 3), ou aucun. */
+  devoir: TtlDevoir | null;
   debloque: boolean;
   termine: boolean;
-  /** Étapes faites / total (chaque vidéo, plus le questionnaire s'il y en a un). */
+  /** Étapes faites / total (chaque vidéo, plus le devoir s'il y en a un). */
   faites: number;
   total: number;
 }
@@ -16,6 +33,8 @@ export interface TtlEtatModule {
  * Parcours linéaire imposé :
  *   - le module 1 contient le questionnaire de démarrage : il est terminé quand
  *     ses vidéos sont vues ET le questionnaire rempli ;
+ *   - le module « apport journalier » contient le calculateur de calories : il
+ *     est terminé quand ses vidéos sont vues ET le calcul enregistré ;
  *   - un module s'ouvre quand le précédent est terminé ;
  *   - un module sans vidéo n'est pas encore prêt : il reste verrouillé
  *     (« Bientôt disponible ») et bloque la suite, jusqu'à ce qu'on y ajoute
@@ -25,21 +44,22 @@ export interface TtlEtatModule {
  * ouvert : un changement de règle ne la renvoie jamais en arrière.
  */
 export function computeTtlParcours(
-  modules: Pick<TtlModule, "videos">[],
+  modules: Pick<TtlModule, "id" | "videos">[],
   watchedIds: Set<string>,
-  questionnaireFait: boolean
+  devoirsFaits: TtlDevoirsFaits
 ): TtlEtatModule[] {
   const etats: TtlEtatModule[] = [];
   modules.forEach((m, i) => {
     const avecQuestionnaire = i === 0;
-    const pret = m.videos.length > 0 || avecQuestionnaire;
+    const devoir: TtlDevoir | null = avecQuestionnaire ? "questionnaire" : m.id === TTL_MODULE_CALCULATEUR_ID ? "calculateur" : null;
+    const pret = m.videos.length > 0 || devoir !== null;
     const vues = m.videos.filter((v) => watchedIds.has(v.id)).length;
-    const faites = vues + (avecQuestionnaire && questionnaireFait ? 1 : 0);
-    const total = m.videos.length + (avecQuestionnaire ? 1 : 0);
+    const faites = vues + (devoir && devoirsFaits[devoir] ? 1 : 0);
+    const total = m.videos.length + (devoir ? 1 : 0);
     const termine = pret && faites === total;
     const dejaCommence = vues > 0;
     const debloque = pret && (i === 0 || etats[i - 1].termine || dejaCommence);
-    etats.push({ pret, avecQuestionnaire, debloque, termine, faites, total });
+    etats.push({ pret, avecQuestionnaire, devoir, debloque, termine, faites, total });
   });
   return etats;
 }

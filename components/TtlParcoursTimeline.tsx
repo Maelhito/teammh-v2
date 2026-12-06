@@ -40,7 +40,7 @@ export default function TtlParcoursTimeline({ modules, etats }: Props) {
       </div>
 
       {modules.map((m, i) => {
-        const { pret, debloque: unlocked, termine: completed, faites, total: nbEtapes, avecQuestionnaire } = etats[i];
+        const { pret, debloque: unlocked, termine: completed, faites, total: nbEtapes, devoir } = etats[i];
         const inProgress = unlocked && !completed && faites > 0;
         const isLast = i === total - 1;
 
@@ -49,7 +49,7 @@ export default function TtlParcoursTimeline({ modules, etats }: Props) {
         const lineAboveColor = i > 0 && etats[i - 1].termine ? ttlColors.green : ttlColors.cardBorder;
 
         // Module 1 : les vidéos + le questionnaire comptent comme des étapes ; ailleurs, que des vidéos.
-        const unite = avecQuestionnaire ? "étape" : "vidéo";
+        const unite = devoir ? "étape" : "vidéo";
         const subtitle = !pret
           ? "Bientôt disponible"
           : !unlocked

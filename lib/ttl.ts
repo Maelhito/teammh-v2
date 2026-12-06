@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { couvertureVideo } from "@/lib/youtube";
 import { isMissingTableError } from "@/lib/questionnaire-missing-table";
+import type { CalculEnregistre } from "@/lib/calories";
 import type { TtlReponses } from "@/lib/ttl-questionnaire";
 import { joursEntre } from "@/lib/temps";
 
@@ -238,6 +239,25 @@ export async function getTtlQuestionnaire(userId: string): Promise<TtlQuestionna
   if (error) return { reponses: null, complet: isMissingTableError(error) };
   const reponses = (data?.reponses ?? null) as TtlReponses | null;
   return { reponses, complet: !!data?.completed_at };
+}
+
+export interface TtlCaloriesEtat {
+  calcul: CalculEnregistre | null;
+  /** Le calcul est enregistré : c'est ce qui valide le devoir du module « apport journalier ». */
+  fait: boolean;
+}
+
+/** Dernier calcul d'apport journalier de la cliente (module 3 du parcours). */
+export async function getCalculCalories(userId: string): Promise<TtlCaloriesEtat> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("ttl_calories")
+    .select("reponses, resultat, updated_at")
+    .eq("user_id", userId)
+    .maybeSingle();
+  // Table pas encore créée : on ne bloque pas le parcours (même règle que le questionnaire).
+  if (error) return { calcul: null, fait: isMissingTableError(error) };
+  return { calcul: (data as CalculEnregistre | null) ?? null, fait: !!data };
 }
 
 /** Durée d'une période de programme sport : 4 semaines. */

@@ -2,7 +2,7 @@ import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getEffectiveUser } from "@/lib/preview";
 import { requireTtlAccess } from "@/lib/ttl-access";
 import Link from "next/link";
-import { getOnboardingModules, getWatchedVideoIds, getSeancesProgress, getObjectif, getJoursEntrainement, getTtlSubscription, getTtlQuestionnaire, joursDepuisDebut as joursDepuisDebutTtl } from "@/lib/ttl";
+import { getOnboardingModules, getWatchedVideoIds, getSeancesProgress, getObjectif, getJoursEntrainement, getTtlSubscription, getTtlQuestionnaire, getCalculCalories, joursDepuisDebut as joursDepuisDebutTtl } from "@/lib/ttl";
 import { FUSEAU_PAR_DEFAUT, aujourdhuiDans } from "@/lib/temps";
 import { getFuseau } from "@/lib/temps-serveur";
 import { computeTtlParcours, ttlParcoursTermine } from "@/lib/ttl-unlock";
@@ -36,7 +36,7 @@ export default async function TtlProfilPage() {
     userId ? getFuseau(userId) : Promise.resolve(FUSEAU_PAR_DEFAUT),
   ]);
 
-  const [modules, watchedIds, seancesProgress, objectif, streakInfo, joursEntrainement, abonnement, questionnaire] = await Promise.all([
+  const [modules, watchedIds, seancesProgress, objectif, streakInfo, joursEntrainement, abonnement, questionnaire, calories] = await Promise.all([
     getOnboardingModules(),
     userId ? getWatchedVideoIds(userId) : Promise.resolve(new Set<string>()),
     userId ? getSeancesProgress(userId) : Promise.resolve([]),
@@ -45,13 +45,14 @@ export default async function TtlProfilPage() {
     userId ? getJoursEntrainement(userId) : Promise.resolve([]),
     userId ? getTtlSubscription(userId) : Promise.resolve(null),
     userId ? getTtlQuestionnaire(userId) : Promise.resolve({ reponses: null, complet: false }),
+    userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
   ]);
 
   const dateDebutLabel = offre?.date_debut
     ? new Date(offre.date_debut + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
     : null;
 
-  const etats = computeTtlParcours(modules, watchedIds, questionnaire.complet);
+  const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
   const seancesValidees = seancesProgress.length;
   const joursDepuisDebut = offre?.date_debut ? joursDepuisDebutTtl(offre.date_debut, aujourdhuiDans(fuseau)) : 0;
 
@@ -120,6 +121,20 @@ export default async function TtlProfilPage() {
               <p className="font-body" style={{ margin: 0, color: ttlColors.muted, fontSize: 11 }}>séance{seancesValidees > 1 ? "s" : ""} validée{seancesValidees > 1 ? "s" : ""}</p>
             </div>
           </div>
+
+          {/* Son apport journalier (module 3), avec un raccourci pour le recalculer. */}
+          <Link href="/ttl/alimentation?calculateur=1" style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", marginTop: 12 }}>
+            <span style={{ fontSize: 22 }}>🔥</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="font-body" style={{ display: "block", color: ttlColors.muted, fontSize: 12 }}>Mon apport journalier</span>
+              <span className="font-body" style={{ display: "block", color: ttlColors.text, fontSize: 14, fontWeight: 700, marginTop: 2 }}>
+                {calories.calcul
+                  ? `${calories.calcul.resultat.sportRegulier.toLocaleString("fr-FR")} kcal avec 2 à 3 séances par semaine`
+                  : "Calculer mon apport journalier"}
+              </span>
+            </span>
+            <span className="font-body" style={{ color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700, whiteSpace: "nowrap" }}>{calories.calcul ? "Recalculer ›" : "›"}</span>
+          </Link>
 
           {objectif && (
             <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 18px", marginTop: 12 }}>

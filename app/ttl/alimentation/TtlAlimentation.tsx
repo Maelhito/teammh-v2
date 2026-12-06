@@ -6,12 +6,20 @@ import { categorieAvecGout, TTL_PLAN_CALORIES, TTL_RECETTE_CALORIES, TTL_RECETTE
 import type { TtlPlanAlimentaire, TtlPlanPages, TtlRecette, TtlRecetteCategorie, TtlRecetteGout } from "@/lib/ttl";
 import { TtlFilterChip } from "@/components/TtlUI";
 import GuideEquivalences from "@/components/GuideEquivalences";
+import CalculateurCalories from "./CalculateurCalories";
+import type { CalculEnregistre, PreRemplissage } from "@/lib/calories";
 
 interface Props {
   plans: TtlPlanAlimentaire[];
   recettes: TtlRecette[];
   /** Recette à ouvrir d'emblée (lien « Recette du jour » de l'accueil). */
   recetteInitiale?: string;
+  /** Son dernier calcul d'apport journalier (module 3), ou null. */
+  calcul: CalculEnregistre | null;
+  /** Ce qu'on sait déjà de la cliente, pour pré-remplir le calculateur. */
+  preRemplissage: PreRemplissage;
+  /** Ouvre le calculateur d'emblée (lien « Mes calories » du profil). */
+  ouvrirCalculateur?: boolean;
 }
 
 const ONGLETS = ["Plans alimentaires", "Recettes", "Équivalences"] as const;
@@ -21,7 +29,7 @@ function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
 }
 
-export default function TtlAlimentation({ plans, recettes, recetteInitiale }: Props) {
+export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur }: Props) {
   const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categories.length > 0) ?? null;
   const [onglet, setOnglet] = useState(aOuvrir ? 1 : 0);
 
@@ -56,7 +64,7 @@ export default function TtlAlimentation({ plans, recettes, recetteInitiale }: Pr
       </div>
 
       <div style={{ ...panneauStyle, display: onglet === 0 ? "block" : "none" }}>
-        <PanneauPlans plans={plans} />
+        <PanneauPlans plans={plans} calculInitial={calcul} preRemplissage={preRemplissage} ouvrirCalculateur={!!ouvrirCalculateur && !aOuvrir} />
       </div>
       <div style={{ ...panneauStyle, display: onglet === 1 ? "block" : "none" }}>
         <PanneauRecettes recettes={recettes} recetteInitiale={aOuvrir} />
@@ -84,9 +92,15 @@ const protegeImage = {
 } as const;
 const protegeStyle: React.CSSProperties = { WebkitTouchCallout: "none", userSelect: "none", WebkitUserSelect: "none" };
 
-function PanneauPlans({ plans }: { plans: TtlPlanAlimentaire[] }) {
-  const niveaux = TTL_PLAN_CALORIES.filter((c) => plans.some((p) => p.calories === c));
-  const [calories, setCalories] = useState<number | null>(niveaux[0] ?? null);
+function PanneauPlans({ plans, calculInitial, preRemplissage, ouvrirCalculateur }: {
+  plans: TtlPlanAlimentaire[]; calculInitial: CalculEnregistre | null; preRemplissage: PreRemplissage; ouvrirCalculateur: boolean;
+}) {
+  const niveaux: number[] = TTL_PLAN_CALORIES.filter((c) => plans.some((p) => p.calories === c));
+  const [calcul, setCalcul] = useState(calculInitial);
+  /** Le plan mis en avant : celui de l'objectif avec 2 à 3 séances par semaine. */
+  const conseille = calcul?.resultat.planSportRegulier ?? null;
+  const [calories, setCalories] = useState<number | null>(conseille != null && niveaux.includes(conseille) ? conseille : niveaux[0] ?? null);
+  const [calculateurOuvert, setCalculateurOuvert] = useState(ouvrirCalculateur);
   const plansDuNiveau = plans.filter((p) => p.calories === calories);
   const [choisiId, setChoisiId] = useState<string | null>(plansDuNiveau[0]?.id ?? null);
   const choisi = plans.find((p) => p.id === choisiId) ?? null;
@@ -124,6 +138,49 @@ function PanneauPlans({ plans }: { plans: TtlPlanAlimentaire[] }) {
 
   return (
     <div>
+      {calcul ? (
+        <div style={{ marginBottom: 16 }}>
+          {/* Le petit rappel pour une semaine sans sport (blessure, imprévu…), seulement
+              s'il mène à un autre plan : sinon il ne change rien pour elle. */}
+          {calcul.resultat.planPeuDeSport !== calcul.resultat.planSportRegulier && (
+          <p className="font-body" style={{ background: ttlColors.card, border: `1px dashed ${ttlColors.cardBorder}`, borderRadius: 12, padding: "9px 12px", color: ttlColors.textSoft, fontSize: 12.5, lineHeight: 1.4, margin: "0 0 8px" }}>
+            Pas pu faire de séance cette semaine ? Ton apport conseillé : <strong style={{ color: ttlColors.text }}>{formatKcal(calcul.resultat.peuDeSport)}</strong>
+            {" "}(plan {formatKcal(calcul.resultat.planPeuDeSport)}).
+          </p>
+          )}
+          <button
+            onClick={() => setCalculateurOuvert(true)}
+            className="font-body"
+            style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer", background: ttlColors.card, border: `1.5px solid ${ttlColors.red}`, borderRadius: 16, padding: "12px 14px" }}
+          >
+            <span style={{ fontSize: 24 }}>🔥</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", color: ttlColors.muted, fontSize: 12 }}>Avec 2 à 3 séances par semaine</span>
+              <span style={{ display: "block", color: ttlColors.text, fontSize: 15, fontWeight: 800, marginTop: 1 }}>
+                Ton plan conseillé : {formatKcal(calcul.resultat.planSportRegulier)}
+              </span>
+              <span style={{ display: "block", color: ttlColors.muted, fontSize: 12, marginTop: 2 }}>
+                Ton objectif : {formatKcal(calcul.resultat.sportRegulier)} · touche pour recalculer
+              </span>
+            </span>
+            <span style={{ color: ttlColors.redBright, fontSize: 22, fontWeight: 700 }}>›</span>
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => setCalculateurOuvert(true)}
+          className="font-body"
+          style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer", background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "12px 14px", marginBottom: 16 }}
+        >
+          <span style={{ fontSize: 24 }}>🔥</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", color: ttlColors.text, fontSize: 14.5, fontWeight: 700 }}>Quel plan choisir ?</span>
+            <span style={{ display: "block", color: ttlColors.muted, fontSize: 12.5, marginTop: 2 }}>Calcule ton apport journalier</span>
+          </span>
+          <span style={{ color: ttlColors.redBright, fontSize: 22, fontWeight: 700 }}>›</span>
+        </button>
+      )}
+
       <p className="font-body" style={{ color: ttlColors.offWhite, fontSize: 14, lineHeight: 1.5, margin: "0 0 14px" }}>
         <strong>1.</strong> Choisis ton apport calorique.<br />
         <strong>2.</strong> Feuillette ton plan, touche une page pour l&apos;agrandir.
@@ -145,7 +202,7 @@ function PanneauPlans({ plans }: { plans: TtlPlanAlimentaire[] }) {
               }}
             >
               <span style={{ display: "block", fontSize: 15, fontWeight: 800 }}>{c.toLocaleString("fr-FR")}</span>
-              <span style={{ display: "block", fontSize: 10, color: actif ? "rgba(255,255,255,0.85)" : ttlColors.muted }}>kcal</span>
+              <span style={{ display: "block", fontSize: 10, color: actif ? "rgba(255,255,255,0.85)" : ttlColors.muted }}>{conseille === c ? "kcal · toi" : "kcal"}</span>
             </button>
           );
         })}
@@ -183,6 +240,21 @@ function PanneauPlans({ plans }: { plans: TtlPlanAlimentaire[] }) {
           depart={pageOuverte}
           onClose={() => setPageOuverte(null)}
         />
+      )}
+
+      {calculateurOuvert && (
+        <PleinEcran titre="🔥 Mon apport journalier" onClose={() => setCalculateurOuvert(false)}>
+          <CalculateurCalories
+            initial={calcul}
+            preRemplissage={preRemplissage}
+            plans={niveaux}
+            onEnregistre={(c) => {
+              setCalcul(c);
+              if (niveaux.includes(c.resultat.planSportRegulier)) choisirNiveau(c.resultat.planSportRegulier);
+            }}
+            onVoirPlan={(c) => { choisirNiveau(c); setCalculateurOuvert(false); }}
+          />
+        </PleinEcran>
       )}
     </div>
   );
@@ -703,6 +775,32 @@ function PanneauRecettes({ recettes, recetteInitiale }: { recettes: TtlRecette[]
           onClose={() => setOuverte(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** Calculateur ouvert par-dessus l'onglet, en plein écran. */
+function PleinEcran({ titre, onClose, children }: { titre: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const precedent = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const clavier = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", clavier);
+    return () => {
+      document.body.style.overflow = precedent;
+      window.removeEventListener("keydown", clavier);
+    };
+  }, [onClose]);
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={titre} style={{ position: "fixed", inset: 0, zIndex: 300, background: ttlColors.bg, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+      <div style={{ maxWidth: 480, margin: "0 auto", padding: "0 16px 40px" }}>
+        <div style={{ position: "sticky", top: 0, zIndex: 2, background: ttlColors.bg, display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 0", paddingTop: "max(14px, env(safe-area-inset-top))" }}>
+          <p className="font-body" style={{ color: ttlColors.text, fontSize: 17, fontWeight: 800, margin: 0 }}>{titre}</p>
+          <button onClick={onClose} aria-label="Fermer" style={{ width: 44, height: 44, borderRadius: "50%", border: "none", background: ttlColors.control, color: ttlColors.text, fontSize: 18, cursor: "pointer" }}>✕</button>
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

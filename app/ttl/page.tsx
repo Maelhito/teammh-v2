@@ -16,6 +16,7 @@ import {
   getObjectif,
   getSeancesProgress,
   getTtlQuestionnaire,
+  getCalculCalories,
 } from "@/lib/ttl";
 import { computeTtlParcours, ttlParcoursTermine } from "@/lib/ttl-unlock";
 import { ttlObjectifLabel, ttlObjectifEmoji, ttlObjectifTagline } from "@/lib/ttl-objectifs";
@@ -69,7 +70,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   const bingoPromesse = chargerBingoAccueil(createSupabaseAdminClient(), userId, fuseau);
   const periode = offre?.date_debut ? computeCurrentPeriode(offre.date_debut, aujourdhui) : 1;
 
-  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId] = await Promise.all([
+  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories] = await Promise.all([
     getOnboardingModules(),
     userId ? getWatchedVideoIds(userId) : Promise.resolve(new Set<string>()),
     getProgrammes(),
@@ -79,9 +80,10 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getSeancesProgress(userId) : Promise.resolve([]),
     userId ? getTtlQuestionnaire(userId) : Promise.resolve({ reponses: null, complet: false }),
     userId ? getChoixProgramme(userId, periode) : Promise.resolve(null),
+    userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
   ]);
 
-  const etats = computeTtlParcours(modules, watchedIds, questionnaire.complet);
+  const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
   const totalModules = modules.length;
   const completedModules = etats.filter((e) => e.termine).length;
   // Le module à faire : le premier disponible pas encore terminé (un module « bientôt disponible » n'en est pas un)
