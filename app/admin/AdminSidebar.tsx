@@ -31,6 +31,7 @@ const TTL_NAV = [
   { href: "/admin/ttl/onboarding", icon: "🎬", label: "Onboarding" },
   { href: "/admin/ttl/sport",      icon: "🏋️", label: "Sport" },
   { href: "/admin/ttl/nutrition",  icon: "🥗", label: "Nutrition" },
+  { href: "/admin/ttl/mesures",    icon: "📈", label: "Mesures" },
   { href: "/admin/ttl/capsules",   icon: "💡", label: "Capsules" },
 ];
 

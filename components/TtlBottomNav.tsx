@@ -8,6 +8,8 @@ const ITEMS = [
   { href: "/ttl", label: "Accueil", icon: "⌂", match: (p: string) => p === "/ttl" || p.startsWith("/ttl/modules") },
   { href: "/ttl/sport", label: "Sport", icon: "🏋️", match: (p: string) => p.startsWith("/ttl/sport") },
   { href: "/ttl/alimentation", label: "Alimentation", icon: "🥗", match: (p: string) => p.startsWith("/ttl/alimentation") },
+  // Toujours à portée de doigt : les clientes saisissent leurs mesures toutes les 2 semaines.
+  { href: "/ttl/mesures", label: "Mesures", icon: "📈", match: (p: string) => p.startsWith("/ttl/mesures") },
   { href: "/ttl/profil", label: "Profil", icon: "◯", match: (p: string) => p.startsWith("/ttl/profil") },
 ];
 

@@ -41,6 +41,8 @@ import { chargerBingoAccueil } from "@/lib/bingo-decembre-serveur";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 // ⭐ Campagne avis Google — 3 jours, se coupe seule le 8 décembre 2026.
 import AvisGooglePopup from "@/components/AvisGooglePopup";
+import TtlRappelMesures from "@/components/TtlRappelMesures";
+import { getRappelMesures } from "@/lib/mesures-rappel";
 import { campagneAvisOuverte } from "@/lib/avis-google-campagne";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +72,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   const bingoPromesse = chargerBingoAccueil(createSupabaseAdminClient(), userId, fuseau);
   const periode = offre?.date_debut ? computeCurrentPeriode(offre.date_debut, aujourdhui) : 1;
 
-  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories] = await Promise.all([
+  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories, rappelMesures] = await Promise.all([
     getOnboardingModules(),
     userId ? getWatchedVideoIds(userId) : Promise.resolve(new Set<string>()),
     getProgrammes(),
@@ -81,6 +83,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getTtlQuestionnaire(userId) : Promise.resolve({ reponses: null, complet: false }),
     userId ? getChoixProgramme(userId, periode) : Promise.resolve(null),
     userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
+    userId ? getRappelMesures(userId, aujourdhui) : Promise.resolve({ du: false, joursDepuis: null }),
   ]);
 
   const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
@@ -195,6 +198,9 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
             </Link>
           )}
 
+          {/* Toutes les 2 semaines : la carte n'apparaît que le jour des mesures. */}
+          <TtlRappelMesures rappel={rappelMesures} />
+
           {totalModules > 0 && (
             <div id="parcours" style={{ scrollMarginTop: 20, marginBottom: 22 }}>
               <TtlSectionTitle count={`${completedModules}/${totalModules}`}>Mon parcours</TtlSectionTitle>
@@ -277,22 +283,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
             </>
           )}
 
-          {/* Mesures et courbes : les clientes passées par TTM y retrouvent tout leur historique. */}
-          <Link href="/ttl/mesures" style={{ textDecoration: "none" }}>
-            <div style={{ marginTop: 20, background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 20 }}>📈</span>
-                <div>
-                  <p className="font-body" style={{ fontSize: 13.5, fontWeight: 700, color: ttlColors.text, margin: 0 }}>Mes mesures et mes courbes</p>
-                  <p className="font-body" style={{ fontSize: 12, color: ttlColors.muted, margin: "2px 0 0" }}>Poids, mensurations et photos</p>
-                </div>
-              </div>
-              <span style={{ fontSize: 14, color: ttlColors.muted }}>›</span>
-            </div>
-          </Link>
-
           <Link href="/ttl/profil" style={{ textDecoration: "none" }}>
-            <div style={{ marginTop: 10, background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ marginTop: 20, background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontSize: 20 }}>🏅</span>
                 <p className="font-body" style={{ fontSize: 12.5, color: ttlColors.text, margin: 0 }}>
