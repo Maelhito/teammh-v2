@@ -35,13 +35,13 @@ export interface TtlEtatModule {
  *     ses vidéos sont vues ET le questionnaire rempli ;
  *   - le module « apport journalier » contient le calculateur de calories : il
  *     est terminé quand ses vidéos sont vues ET le calcul enregistré ;
- *   - un module s'ouvre quand le précédent est terminé ;
- *   - un module sans vidéo n'est pas encore prêt : il reste verrouillé
- *     (« Bientôt disponible ») et bloque la suite, jusqu'à ce qu'on y ajoute
- *     une vidéo depuis l'admin.
+ *   - un module s'ouvre quand tous les modules prêts avant lui sont terminés ;
+ *   - un module sans vidéo ni devoir n'est pas encore prêt : il reste verrouillé
+ *     (« Bientôt disponible ») jusqu'à ce qu'on y ajoute une vidéo depuis
+ *     l'admin, mais il NE bloque PAS la suite : on passe au module d'après.
  *
- * Une cliente qui a déjà commencé un module (au moins une vidéo vue) le garde
- * ouvert : un changement de règle ne la renvoie jamais en arrière.
+ * Une cliente qui a déjà commencé un module (une vidéo vue, ou son devoir fait)
+ * le garde ouvert : un changement de règle ne la renvoie jamais en arrière.
  */
 export function computeTtlParcours(
   modules: Pick<TtlModule, "id" | "videos">[],
@@ -49,16 +49,20 @@ export function computeTtlParcours(
   devoirsFaits: TtlDevoirsFaits
 ): TtlEtatModule[] {
   const etats: TtlEtatModule[] = [];
+  // Tous les modules prêts rencontrés jusqu'ici sont terminés (les « bientôt disponibles » sont sautés).
+  let precedentsTermines = true;
   modules.forEach((m, i) => {
     const avecQuestionnaire = i === 0;
     const devoir: TtlDevoir | null = avecQuestionnaire ? "questionnaire" : m.id === TTL_MODULE_CALCULATEUR_ID ? "calculateur" : null;
     const pret = m.videos.length > 0 || devoir !== null;
     const vues = m.videos.filter((v) => watchedIds.has(v.id)).length;
-    const faites = vues + (devoir && devoirsFaits[devoir] ? 1 : 0);
+    const devoirFait = !!devoir && devoirsFaits[devoir];
+    const faites = vues + (devoirFait ? 1 : 0);
     const total = m.videos.length + (devoir ? 1 : 0);
     const termine = pret && faites === total;
-    const dejaCommence = vues > 0;
-    const debloque = pret && (i === 0 || etats[i - 1].termine || dejaCommence);
+    const dejaCommence = vues > 0 || devoirFait;
+    const debloque = pret && (precedentsTermines || dejaCommence);
+    if (pret && !termine) precedentsTermines = false;
     etats.push({ pret, avecQuestionnaire, devoir, debloque, termine, faites, total });
   });
   return etats;
