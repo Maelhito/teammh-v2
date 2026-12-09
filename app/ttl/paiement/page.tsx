@@ -24,7 +24,7 @@ export default async function TtlPaiementPage({ searchParams }: PageProps) {
   const { data: { session } } = await supabase.auth.getSession();
   const { userId, firstName, isPreview } = await getEffectiveUser(session);
 
-  const offre = await requireTtlAccess(userId, isPreview, { skipSubscriptionCheck: true });
+  const offre = await requireTtlAccess(userId, isPreview, { skipSubscriptionCheck: true, sansQuestionnaire: true });
 
   // Rien à payer ici si l'accès est déjà ouvert — que ce soit parce que le coach
   // a offert l'offre, ou parce qu'un abonnement est actif. Ce second cas évite

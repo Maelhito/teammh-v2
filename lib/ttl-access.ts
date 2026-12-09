@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
+import { questionnaireDepartExige } from "@/lib/ttl-demarrage";
 import {
   getOffreCliente,
   getTtlSubscription,
+  getTtlQuestionnaire,
   isTtlSubscriptionActive,
   type OffreCliente,
   type TtlSubscription,
@@ -31,6 +33,8 @@ export function accesTtlAccorde(
 
 interface RequireTtlAccessOptions {
   skipSubscriptionCheck?: boolean;
+  /** Pages ouvertes avant le questionnaire de départ : l'accueil (qui l'affiche en pop-up), le paiement. */
+  sansQuestionnaire?: boolean;
 }
 
 /**
@@ -39,6 +43,11 @@ interface RequireTtlAccessOptions {
  *
  * Redirige vers /dashboard (mauvaise offre) ou /ttl/paiement (accès fermé).
  * Désactivé en dev pour permettre de tester sans compte Stripe réel.
+ *
+ * Puis, pour une cliente admise depuis la mise en service du questionnaire de départ
+ * (questionnaireDepartExige), tant qu'il n'est pas envoyé : vers l'accueil /ttl, qui
+ * l'affiche en pop-up. Qu'elle arrive de TTM ou de la page de vente (lib/ttl-demarrage.ts).
+ * Jamais en aperçu coach : l'aperçu montre l'app telle que la cliente la voit.
  */
 export async function requireTtlAccess(
   userId: string,
@@ -48,9 +57,11 @@ export async function requireTtlAccess(
   const isDev = process.env.NODE_ENV === "development";
   const verifierAbonnement = !isDev && !isPreview && !opts.skipSubscriptionCheck;
   // Les deux lectures en parallèle : chaque aller-retour vers la base se sent à chaque clic.
-  const [offre, abonnement] = await Promise.all([
+  const exigerQuestionnaire = !!userId && !isPreview && !opts.sansQuestionnaire;
+  const [offre, abonnement, questionnaire] = await Promise.all([
     userId ? getOffreCliente(userId) : Promise.resolve(null),
     userId && verifierAbonnement ? getTtlSubscription(userId) : Promise.resolve(null),
+    exigerQuestionnaire ? getTtlQuestionnaire(userId) : Promise.resolve(null),
   ]);
 
   if (!isDev && offre?.offre !== "TTL") {
@@ -61,6 +72,10 @@ export async function requireTtlAccess(
     if (!accesTtlAccorde(offre, abonnement)) {
       redirect("/ttl/paiement");
     }
+  }
+
+  if (questionnaire && !questionnaire.complet && questionnaireDepartExige(offre?.date_debut)) {
+    redirect("/ttl");
   }
 
   return offre;

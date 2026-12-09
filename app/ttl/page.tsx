@@ -18,6 +18,10 @@ import {
   getCalculCalories,
   getBatchCooking,
 } from "@/lib/ttl";
+import { prioriteInfo } from "@/lib/ttl-menopause";
+import { profilDepuisReponses, questionnaireDepartExige } from "@/lib/ttl-demarrage";
+import TtlQuestionnaireDepart from "@/components/TtlQuestionnaireDepart";
+import { lireDepartConnu } from "@/lib/ttl-demarrage-serveur";
 import { computeTtlParcours, ttlParcoursTermine } from "@/lib/ttl-unlock";
 import { ttlObjectifLabel, ttlObjectifEmoji, ttlObjectifTagline } from "@/lib/ttl-objectifs";
 import { computeTtlBadges } from "@/lib/ttl-badges";
@@ -54,11 +58,12 @@ const QUEST_STYLES: Record<string, { bg: string; emoji: string; label: string; h
 };
 
 interface PageProps {
-  searchParams: Promise<{ locked?: string }>;
+  /** questionnaire=1 : rouvre le questionnaire de départ pour modifier ses réponses (lien du profil) */
+  searchParams: Promise<{ locked?: string; questionnaire?: string; retour?: string }>;
 }
 
 export default async function TtlAccueilPage({ searchParams }: PageProps) {
-  const { locked } = await searchParams;
+  const { locked, questionnaire: rouvrir, retour } = await searchParams;
 
   const supabase = await createSupabaseServerClient();
   const { data: { session } } = await supabase.auth.getSession();
@@ -67,7 +72,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   // Le fuseau est lu en même temps que l'accès : la période et la semaine se
   // comptent en jours DE LA CLIENTE, pas sur l'horloge du serveur.
   const [offre, fuseau] = await Promise.all([
-    requireTtlAccess(userId, isPreview),
+    // L'accueil s'ouvre même sans questionnaire : c'est lui qui l'affiche en pop-up.
+    requireTtlAccess(userId, isPreview, { sansQuestionnaire: true }),
     userId ? getFuseau(userId) : Promise.resolve(FUSEAU_PAR_DEFAUT),
   ]);
   const aujourdhui = aujourdhuiDans(fuseau);
@@ -88,10 +94,21 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getRappelMesures(userId, aujourdhui) : Promise.resolve({ du: false, joursDepuis: null }),
     userId ? getBatchCooking(userId) : Promise.resolve(null),
   ]);
+  // Sa priorité n°1 (questionnaire de départ) remplace l'objectif général de l'inscription dans l'en-tête.
+  const priorite = prioriteInfo(profilDepuisReponses(questionnaire.reponses)?.priorite);
+  // Questionnaire de départ en pop-up : obligatoire pour une cliente admise depuis sa mise en service,
+  // tant qu'elle ne l'a pas envoyé (jamais en aperçu coach, qui montre l'app telle qu'elle est).
+  // Rouvert aussi à sa demande, depuis son profil, pour remplir ou modifier ses réponses.
+  const questionnaireObligatoire = !isPreview && !!userId && !questionnaire.complet && questionnaireDepartExige(offre?.date_debut);
+  const questionnaireOuvert = questionnaireObligatoire || rouvrir === "1";
+  const departConnu = questionnaireOuvert ? await lireDepartConnu(userId) : null;
+  const enTeteObjectif = priorite
+    ? { label: priorite.label, emoji: priorite.emoji, tagline: priorite.tagline }
+    : { label: ttlObjectifLabel(objectif), emoji: ttlObjectifEmoji(objectif), tagline: ttlObjectifTagline(objectif) };
   // Jour de la semaine chez la cliente (0 = lundi), pour son batch cooking du jour.
   const jourSemaine = (new Date(`${aujourdhui}T12:00:00Z`).getUTCDay() + 6) % 7;
 
-  const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
+  const etats = computeTtlParcours(modules, watchedIds, { calculateur: calories.fait });
   const totalModules = modules.length;
   const completedModules = etats.filter((e) => e.termine).length;
   // Le module à faire : le premier disponible pas encore terminé (un module « bientôt disponible » n'en est pas un)
@@ -109,7 +126,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   // Tant que le parcours de démarrage n'est pas fini, c'est LA chose à faire : une grosse
   // carte en haut de l'accueil qui l'y emmène. Avant les premières vidéos, la cliente ne
   // peut pas comprendre comment l'app fonctionne.
-  const premiereVisite = completedModules === 0 && watchedIds.size === 0 && !questionnaire.reponses;
+  const premiereVisite = completedModules === 0 && watchedIds.size === 0;
   const etapeSuivante =
     !onboardingDone && currentModule && etats[currentModuleIndex].debloque
       ? { module: currentModule, numero: currentModuleIndex + 1, href: `/ttl/modules/${currentModule.id}` }
@@ -151,9 +168,19 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     <div style={{ backgroundColor: ttlColors.bg, minHeight: "100vh", paddingBottom: 100 }}>
       {isPreview && <PreviewBanner name={firstName} />}
       {!isPreview && <PushSubscriber />}
-      {!isPreview && <TtlWelcomePopup firstName={firstName || "toi"} objectifLabel={ttlObjectifLabel(objectif)} premierModuleHref={premiereVisite && etapeSuivante ? etapeSuivante.href : null} />}
+      {departConnu && (
+        <TtlQuestionnaireDepart
+          prenom={firstName || ""}
+          initial={departConnu}
+          mode={questionnaireObligatoire ? "obligatoire" : "modifier"}
+          retourHref={retour === "profil" ? "/ttl/profil" : "/ttl"}
+          lectureSeule={isPreview}
+        />
+      )}
+      {/* Les autres pop-ups attendent que le questionnaire soit envoyé */}
+      {!isPreview && !questionnaireOuvert && <TtlWelcomePopup firstName={firstName || "toi"} objectifLabel={enTeteObjectif.label} premierModuleHref={premiereVisite && etapeSuivante ? etapeSuivante.href : null} />}
       {/* Pas par-dessus le pop-up de bienvenue d'une toute nouvelle cliente */}
-      {!isPreview && !premiereVisite && campagneAvisOuverte(fuseau, userId) && <AvisGooglePopup jour={aujourdhui} />}
+      {!isPreview && !questionnaireOuvert && !premiereVisite && campagneAvisOuverte(fuseau, userId) && <AvisGooglePopup jour={aujourdhui} />}
 
       <div className="mx-auto" style={{ maxWidth: 480 }}>
         <TtlHeader
@@ -162,8 +189,8 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
           offerLabel="TIME TO LIVE"
           streak={streakInfo.streak_current}
           freezes={streakInfo.streak_freezes}
-          objectifLabel={ttlObjectifLabel(objectif)}
-          objectifEmoji={ttlObjectifEmoji(objectif)}
+          objectifLabel={enTeteObjectif.label}
+          objectifEmoji={enTeteObjectif.emoji}
           right={bingo ? <ClocheBingo /> : undefined}
         />
 
@@ -171,9 +198,9 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
 
           {!isPreview && <InstallAppBanner />}
 
-          {ttlObjectifTagline(objectif) && (
+          {enTeteObjectif.tagline && (
             <p className="font-body" style={{ color: ttlColors.muted, fontSize: 12.5, margin: "0 0 16px", lineHeight: 1.4 }}>
-              {ttlObjectifTagline(objectif)}
+              {enTeteObjectif.tagline}
             </p>
           )}
 

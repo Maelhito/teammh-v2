@@ -3,10 +3,11 @@ import { getEffectiveUser } from "@/lib/preview";
 import { requireTtlAccess } from "@/lib/ttl-access";
 import Link from "next/link";
 import { getOnboardingModules, getWatchedVideoIds, getSeancesProgress, getObjectif, getJoursEntrainement, getTtlSubscription, getTtlQuestionnaire, getCalculCalories, joursDepuisDebut as joursDepuisDebutTtl } from "@/lib/ttl";
+import TtlResumeDepart from "@/components/TtlResumeDepart";
+import { profilDepuisReponses } from "@/lib/ttl-demarrage";
 import { FUSEAU_PAR_DEFAUT, aujourdhuiDans } from "@/lib/temps";
 import { getFuseau } from "@/lib/temps-serveur";
 import { computeTtlParcours, ttlParcoursTermine } from "@/lib/ttl-unlock";
-import { TTL_QUESTIONS } from "@/lib/ttl-questionnaire";
 import { ttlObjectifLabel } from "@/lib/ttl-objectifs";
 import { computeTtlBadges } from "@/lib/ttl-badges";
 import { getStreak } from "@/lib/streak";
@@ -52,13 +53,12 @@ export default async function TtlProfilPage() {
     ? new Date(offre.date_debut + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
     : null;
 
-  const etats = computeTtlParcours(modules, watchedIds, { questionnaire: questionnaire.complet, calculateur: calories.fait });
+  const etats = computeTtlParcours(modules, watchedIds, { calculateur: calories.fait });
   const seancesValidees = seancesProgress.length;
   const joursDepuisDebut = offre?.date_debut ? joursDepuisDebutTtl(offre.date_debut, aujourdhuiDans(fuseau)) : 0;
 
-  // Le questionnaire vit dans le module 1 : c'est là qu'elle le remplit ou le modifie
-  const moduleQuestionnaire = modules[0] ?? null;
-  const reponsesQuestionnaire = TTL_QUESTIONS.filter((q) => (questionnaire.reponses?.[q.field] ?? "").trim() !== "");
+  // Sa priorité n°1 remplace l'objectif général de l'inscription
+  const aUnePriorite = !!profilDepuisReponses(questionnaire.reponses)?.priorite;
 
   const onboardingDone = ttlParcoursTermine(etats);
   const badges = computeTtlBadges({
@@ -146,44 +146,15 @@ export default async function TtlProfilPage() {
             <span className="font-body" style={{ color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700 }}>›</span>
           </Link>
 
-          {objectif && (
+          {/* L'objectif de l'inscription : seulement tant que sa priorité n°1 ne l'a pas remplacé */}
+          {objectif && !aUnePriorite && (
             <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 18px", marginTop: 12 }}>
               <p className="font-body" style={{ margin: 0, color: ttlColors.muted, fontSize: 12 }}>Ton objectif</p>
               <p className="font-body" style={{ margin: "4px 0 0", color: ttlColors.text, fontSize: 14, fontWeight: 600 }}>{ttlObjectifLabel(objectif) ?? objectif}</p>
             </div>
           )}
 
-          {moduleQuestionnaire && (
-            <div style={{ background: ttlColors.card, border: `1px solid ${ttlColors.cardBorder}`, borderRadius: 16, padding: "14px 18px", marginTop: 12 }}>
-              <p className="font-body" style={{ margin: 0, color: ttlColors.text, fontSize: 14, fontWeight: 700 }}>📝 Mon questionnaire de départ</p>
-              {reponsesQuestionnaire.length > 0 ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
-                  {reponsesQuestionnaire.map((q) => (
-                    <div key={q.field}>
-                      <p className="font-body" style={{ margin: 0, color: ttlColors.muted, fontSize: 12 }}>{q.court}</p>
-                      <p className="font-body" style={{ margin: "2px 0 0", color: ttlColors.text, fontSize: 14, fontWeight: 600, whiteSpace: "pre-wrap", lineHeight: 1.4 }}>
-                        {questionnaire.reponses?.[q.field]}
-                        {q.unite ? (q.unite.startsWith("/") ? q.unite : ` ${q.unite}`) : ""}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="font-body" style={{ margin: "6px 0 0", color: ttlColors.muted, fontSize: 12.5, lineHeight: 1.45 }}>
-                  Tu ne l&apos;as pas encore rempli. Il t&apos;attend dans le module 1 de ton parcours.
-                </p>
-              )}
-              {etats[0]?.debloque && (
-                <Link
-                  href={`/ttl/modules/${moduleQuestionnaire.id}`}
-                  className="font-body"
-                  style={{ display: "inline-block", marginTop: 12, color: ttlColors.redBright, fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}
-                >
-                  {reponsesQuestionnaire.length > 0 ? "Modifier mes réponses ›" : "Remplir mon questionnaire ›"}
-                </Link>
-              )}
-            </div>
-          )}
+          <TtlResumeDepart reponses={questionnaire.reponses} />
           <TtlJoursEntrainement initialJours={joursEntrainement} />
 
           {dateDebutLabel && (

@@ -4,7 +4,6 @@ import { isMissingTableError } from "@/lib/questionnaire-missing-table";
 import type { CalculEnregistre } from "@/lib/calories";
 import type { BatchCooking } from "@/lib/batch-cooking";
 import type { RecetteIngredients } from "@/lib/liste-courses";
-import type { TtlReponses } from "@/lib/ttl-questionnaire";
 import { joursEntre } from "@/lib/temps";
 
 export interface TtlModuleVideo {
@@ -220,16 +219,19 @@ export async function getWatchedVideoIds(userId: string): Promise<Set<string>> {
   return new Set((data ?? []).map((r) => r.video_id as string));
 }
 
+/** Réponses brutes (JSON) : lire avec lireBrouillon / profilDepuisReponses (lib/ttl-demarrage.ts). */
+export type TtlReponses = Record<string, unknown>;
+
 export interface TtlQuestionnaireEtat {
   reponses: TtlReponses | null;
-  /** toutes les questions ont une réponse : le devoir est validé */
+  /** questionnaire de départ envoyé jusqu'au bout (completed_at) */
   complet: boolean;
 }
 
 /**
- * Le questionnaire de démarrage de la cliente. Tant que la table n'existe pas
- * (sql/ttl_questionnaire.sql pas encore lancé), on le considère comme fait :
- * personne ne reste bloquée devant un module qu'elle ne peut pas valider.
+ * Le questionnaire de départ de la cliente (obligatoire, voir lib/ttl-demarrage.ts).
+ * Si la table est absente, on le considère comme fait : personne ne reste bloquée
+ * devant un questionnaire qu'elle ne peut pas enregistrer.
  */
 export async function getTtlQuestionnaire(userId: string): Promise<TtlQuestionnaireEtat> {
   const admin = createSupabaseAdminClient();

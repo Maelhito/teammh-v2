@@ -7,20 +7,21 @@ import type { TtlModule } from "@/lib/ttl";
  */
 export const TTL_MODULE_CALCULATEUR_ID = "1ab30773-ca00-4d3f-b8c8-7c1c58f61a46";
 
-/** Un devoir à faire dans le module, en plus des vidéos. */
-export type TtlDevoir = "questionnaire" | "calculateur";
+/**
+ * Un devoir à faire dans le module, en plus des vidéos. Le questionnaire de départ
+ * n'en est plus un : il est obligatoire avant même d'entrer dans l'app
+ * (lib/ttl-demarrage.ts), et il fait aussi le calcul de calories.
+ */
+export type TtlDevoir = "calculateur";
 
 export interface TtlDevoirsFaits {
-  questionnaire: boolean;
   calculateur: boolean;
 }
 
 export interface TtlEtatModule {
   /** Le module a du contenu (une vidéo, ou un devoir). Sinon : « Bientôt disponible », verrouillé. */
   pret: boolean;
-  /** Le premier module porte le questionnaire de démarrage : c'est le premier devoir. */
-  avecQuestionnaire: boolean;
-  /** Devoir du module : questionnaire (module 1), calculateur de calories (module 3), ou aucun. */
+  /** Devoir du module : calculateur de calories (module « apport journalier »), ou aucun. */
   devoir: TtlDevoir | null;
   debloque: boolean;
   termine: boolean;
@@ -31,8 +32,6 @@ export interface TtlEtatModule {
 
 /**
  * Parcours linéaire imposé :
- *   - le module 1 contient le questionnaire de démarrage : il est terminé quand
- *     ses vidéos sont vues ET le questionnaire rempli ;
  *   - le module « apport journalier » contient le calculateur de calories : il
  *     est terminé quand ses vidéos sont vues ET le calcul enregistré ;
  *   - un module s'ouvre quand tous les modules prêts avant lui sont terminés ;
@@ -51,9 +50,8 @@ export function computeTtlParcours(
   const etats: TtlEtatModule[] = [];
   // Tous les modules prêts rencontrés jusqu'ici sont terminés (les « bientôt disponibles » sont sautés).
   let precedentsTermines = true;
-  modules.forEach((m, i) => {
-    const avecQuestionnaire = i === 0;
-    const devoir: TtlDevoir | null = avecQuestionnaire ? "questionnaire" : m.id === TTL_MODULE_CALCULATEUR_ID ? "calculateur" : null;
+  modules.forEach((m) => {
+    const devoir: TtlDevoir | null = m.id === TTL_MODULE_CALCULATEUR_ID ? "calculateur" : null;
     const pret = m.videos.length > 0 || devoir !== null;
     const vues = m.videos.filter((v) => watchedIds.has(v.id)).length;
     const devoirFait = !!devoir && devoirsFaits[devoir];
@@ -63,7 +61,7 @@ export function computeTtlParcours(
     const dejaCommence = vues > 0 || devoirFait;
     const debloque = pret && (precedentsTermines || dejaCommence);
     if (pret && !termine) precedentsTermines = false;
-    etats.push({ pret, avecQuestionnaire, devoir, debloque, termine, faites, total });
+    etats.push({ pret, devoir, debloque, termine, faites, total });
   });
   return etats;
 }

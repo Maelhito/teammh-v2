@@ -1,0 +1,189 @@
+/* Questionnaire de départ TTL — pop-up devant l'accueil. S'appuie sur le style du quiz
+   d'inscription (.vq-*, app/inscription-ttl/inscription.css). La feuille défile à l'intérieur,
+   avec la barre du haut et le bouton du bas qui restent visibles. */
+
+/* ---------- POP-UP ---------- */
+/* L'accueil reste visible derrière, juste assombri : on doit comprendre que c'est une fenêtre posée dessus. */
+.tqd-voile {
+  position: fixed; inset: 0; z-index: 600;
+  background: rgba(0,0,0,0.5);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  animation: tqd-voile-in 0.3s ease;
+}
+/* Téléphone : une feuille qui monte du bas, sous le bandeau et le « Bonjour » de l'accueil */
+.tqd-feuille {
+  position: absolute; left: 8px; right: 8px; bottom: 0;
+  top: calc(140px + env(safe-area-inset-top));
+  margin: 0 auto; max-width: 440px;
+  border-radius: 26px 26px 0 0;
+  border: 1px solid rgba(230,57,70,0.45); border-bottom: none;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: #0A0A0A;
+  box-shadow: 0 -12px 50px rgba(178,34,34,0.35), 0 -2px 0 rgba(255,255,255,0.04);
+  animation: tqd-feuille-in 0.45s cubic-bezier(0.22,1,0.36,1);
+}
+/* Petite poignée en haut de la feuille, comme les fenêtres d'iPhone */
+.tqd-feuille::before {
+  content: ""; display: block; position: sticky; top: 0; z-index: 6;
+  width: 40px; height: 5px; border-radius: 5px; margin: 8px auto -13px;
+  background: rgba(245,245,240,0.25);
+}
+/* Ordinateur : une fenêtre au centre, plus étroite que l'accueil qu'on voit autour */
+@media (min-width: 700px) {
+  .tqd-feuille {
+    left: 50%; right: auto; top: 50%; bottom: auto;
+    width: 420px; max-height: 86vh;
+    transform: translate(-50%, -50%);
+    border-radius: 24px; border-bottom: 1px solid rgba(230,57,70,0.45);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(178,34,34,0.2), 0 0 60px rgba(178,34,34,0.25);
+    animation: tqd-fenetre-in 0.4s cubic-bezier(0.22,1,0.36,1);
+  }
+  .tqd-feuille::before { display: none; }
+}
+@keyframes tqd-fenetre-in { from { opacity: 0; transform: translate(-50%, -46%) scale(0.97); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes tqd-voile-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tqd-feuille-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tqd-voile, .tqd-feuille { animation: none; } }
+
+/* « clip » et pas « hidden » : sinon le haut et le bouton collants ne suivent plus le défilement */
+.vq.tqd { overflow: visible; overflow-x: clip; min-height: 100%; }
+.tqd .vq-body { overflow: visible; align-items: flex-start; padding-top: 2vh; }
+.tqd .vq-top {
+  position: sticky; top: 0; z-index: 5;
+  background: linear-gradient(#0A0A0A 80%, rgba(10,10,10,0));
+}
+.tqd .vq-step { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+.tqd-fermer { font-size: 15px; }
+.tqd-citation {
+  font-size: 15px; font-style: italic; line-height: 1.5; color: var(--vq-blanc);
+  border-left: 3px solid var(--vq-rouge-vif); padding: 2px 0 2px 12px; margin: -6px 0 18px;
+}
+.tqd .vq-question { margin-bottom: 18px; }
+/* Le mot en rouge du titre garde la police des titres (la règle .vq span le passait en texte courant) */
+.tqd .vq-question span { font-family: var(--font-bebas), sans-serif; }
+
+/* Barre de progression continue */
+.tqd-barre { flex: 1; height: 4px; border-radius: 4px; background: var(--vq-border); overflow: hidden; }
+.tqd-barre i {
+  display: block; height: 100%;
+  background: linear-gradient(90deg, var(--vq-rouge), var(--vq-rouge-vif));
+  transition: width 0.45s cubic-bezier(0.22,1,0.36,1);
+}
+
+.tqd-lead { color: var(--vq-gris-txt); font-size: 15px; line-height: 1.6; margin: 0 0 18px; }
+.tqd-promesses { list-style: none; padding: 0; margin: 0 0 26px; display: flex; flex-direction: column; gap: 10px; }
+.tqd-promesses li {
+  background: var(--vq-card); border: 1px solid var(--vq-border); border-radius: 12px;
+  padding: 12px 14px; font-size: 14px; font-weight: 600;
+}
+.tqd-consigne { color: var(--vq-gris-txt); font-size: 13.5px; line-height: 1.5; margin: -6px 0 16px; }
+.tqd-aide { color: var(--vq-gris-dim); font-size: 13px; line-height: 1.5; margin: 12px 0 0; text-align: center; }
+.tqd-prive { text-align: center; color: var(--vq-gris-dim); font-size: 12.5px; line-height: 1.5; margin: 16px 0 0; }
+.tqd-erreur { margin: 16px 0 0 !important; }
+
+/* Le bouton suit le contenu et reste visible en bas de l'écran pendant que la liste défile */
+.tqd-cta {
+  position: sticky;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  margin-top: 22px;
+  z-index: 4;
+}
+
+/* ---------- NOMBRE AVEC − ET + ---------- */
+.tqd-nombre { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.tqd-pas {
+  width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+  background: var(--vq-card); border: 1px solid var(--vq-border);
+  color: var(--vq-blanc); font-size: 26px; line-height: 1; cursor: pointer;
+  transition: border-color 0.2s, transform 0.1s;
+}
+.tqd-pas:active { transform: scale(0.94); border-color: var(--vq-rouge-vif); }
+.tqd-nombre-champ {
+  flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px;
+  background: var(--vq-card); border: 1px solid var(--vq-border); border-radius: 16px;
+  padding: 14px 10px;
+}
+.tqd-nombre-champ:focus-within { border-color: var(--vq-rouge-vif); }
+.tqd-nombre-input {
+  width: 3.6ch; background: none; border: none; outline: none; text-align: right;
+  color: var(--vq-blanc); font-family: var(--font-bebas), sans-serif !important;
+  font-size: 54px; line-height: 1; padding: 0;
+}
+.tqd-nombre-input::placeholder { color: var(--vq-gris-dim); }
+.tqd-nombre-unite { font-size: 17px; color: var(--vq-gris-txt); font-weight: 600; }
+
+/* ---------- CHOIX ---------- */
+.tqd-compact .vq-option { padding: 14px 16px; }
+.tqd-compact .vq-option-txt { font-size: 14.5px; }
+.tqd-case, .tqd-rond {
+  width: 24px; height: 24px; flex-shrink: 0;
+  border: 1.5px solid var(--vq-gris-dim);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 14px; font-weight: 800;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.tqd-case { border-radius: 7px; }
+.tqd-rond { border-radius: 50%; }
+.tqd-case.is-on { background: var(--vq-rouge); border-color: var(--vq-rouge-vif); }
+.tqd-rond.is-on { border-color: var(--vq-rouge-vif); box-shadow: inset 0 0 0 5px var(--vq-rouge); }
+
+/* Pastilles de nombres (séances 0 à 7, notes 1 à 10) */
+.tqd-pastilles { display: grid; gap: 8px; }
+.tqd-pastilles-8 { grid-template-columns: repeat(8, 1fr); }
+.tqd-pastilles-10 { grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.tqd-pastille {
+  aspect-ratio: 1; border-radius: 12px; cursor: pointer;
+  background: var(--vq-card); border: 1px solid var(--vq-border); color: var(--vq-blanc);
+  font-family: var(--font-bebas), sans-serif !important; font-size: 22px; line-height: 1;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.tqd-pastilles-10 .tqd-pastille { border-radius: 9px; font-size: 18px; }
+.tqd-pastille:active { transform: scale(0.94); }
+.tqd-pastille.is-on { background: var(--vq-rouge); border-color: var(--vq-rouge-vif); }
+.tqd-sous-question { font-size: 14px; font-weight: 700; margin: 22px 0 10px; }
+
+.tqd-note { margin-bottom: 18px; }
+.tqd-note-titre { font-size: 14.5px; font-weight: 700; margin: 0 0 8px; }
+.tqd-note-titre b { color: var(--vq-rouge-vif); }
+
+/* Tuiles (articulations) */
+.tqd-grille { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tqd-tuile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 18px 10px; border-radius: 14px; cursor: pointer;
+  background: var(--vq-card); border: 1px solid var(--vq-border); color: var(--vq-blanc);
+  font-size: 14px; font-weight: 600;
+  transition: background 0.15s, border-color 0.15s;
+}
+.tqd-tuile.is-on { border-color: var(--vq-rouge-vif); background: rgba(178,34,34,0.16); }
+.tqd-tuile-emoji { font-size: 26px; }
+.tqd-texte { margin-top: 12px; resize: none; }
+
+/* ---------- FIN : CE QUE L'APP FAIT POUR ELLE ---------- */
+.tqd-bloc {
+  background: rgba(178,34,34,0.10);
+  border: 1px solid rgba(230,57,70,0.35);
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+.tqd-bloc-titre, .tqd-section {
+  font-size: 11px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase;
+}
+.tqd-bloc-titre { color: var(--vq-rouge-vif); margin: 0 0 8px; }
+.tqd-bloc-texte { font-size: 14.5px; line-height: 1.6; color: var(--vq-blanc); margin: 0; }
+
+
+.tqd-section { color: var(--vq-gris-dim); margin: 0 0 12px; }
+.tqd-leviers { display: flex; flex-direction: column; gap: 10px; }
+.tqd-levier {
+  display: flex; gap: 14px;
+  background: var(--vq-card); border: 1px solid var(--vq-border);
+  border-radius: 14px; padding: 16px;
+}
+.tqd-levier-emoji { font-size: 22px; flex-shrink: 0; line-height: 1.2; }
+.tqd-levier-corps { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tqd-levier-titre { font-size: 15px; font-weight: 700; color: var(--vq-blanc); }
+.tqd-levier-texte { font-size: 13.5px; line-height: 1.55; color: var(--vq-gris-txt); }
+
+.tqd-avertissement { font-size: 12px; line-height: 1.55; color: var(--vq-gris-dim); margin: 20px 0 18px; text-align: center; }

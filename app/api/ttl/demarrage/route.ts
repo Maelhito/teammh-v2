@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { isMissingTableError } from "@/lib/questionnaire-missing-table";
-import { nettoyerReponses, questionnaireComplet } from "@/lib/ttl-questionnaire";
+import { validerDepart } from "@/lib/ttl-demarrage";
+
+export const dynamic = "force-dynamic";
 
 /**
- * Enregistre le questionnaire de démarrage TTL de la cliente connectée.
- * Réponses partielles acceptées (elle peut revenir finir) ; le devoir n'est
- * validé (completed_at) que lorsque toutes les questions ont une réponse.
+ * Enregistre le questionnaire de départ de la cliente connectée (pop-up de l'accueil).
+ * completed_at rempli = le pop-up ne s'affiche plus et le reste de l'app s'ouvre.
+ * Le calcul de calories, lui, reste à faire dans son module.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createSupabaseServerClient();
@@ -15,16 +17,14 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
 
   const body = await request.json().catch(() => ({}));
-  const reponses = nettoyerReponses(body?.reponses);
-  const complet = questionnaireComplet(reponses);
-  const now = new Date().toISOString();
+  const v = validerDepart(body?.reponses);
+  if ("erreur" in v) return NextResponse.json({ error: v.erreur }, { status: 400 });
 
-  const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("ttl_questionnaire").upsert(
-    { user_id: user.id, reponses, completed_at: complet ? now : null, updated_at: now },
+  const maintenant = new Date().toISOString();
+  const { error } = await createSupabaseAdminClient().from("ttl_questionnaire").upsert(
+    { user_id: user.id, reponses: v.reponses, completed_at: maintenant, updated_at: maintenant },
     { onConflict: "user_id" }
   );
-
   if (error) {
     const message = isMissingTableError(error)
       ? "Le questionnaire n'est pas encore activé, réessaie un peu plus tard."
@@ -32,5 +32,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, complet });
+  return NextResponse.json({ success: true });
 }
