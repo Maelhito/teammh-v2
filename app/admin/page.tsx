@@ -129,7 +129,8 @@ export default async function AdminDashboardPage() {
   ];
 
   const appLinks = [
-    { href: "/inscription",            label: "Inscription cliente", desc: "À partager aux clientes",       color: "#B22222" },
+    { href: "/inscription",            label: "Inscription cliente TTM", desc: "Time To Move, à partager aux clientes", color: "#B22222" },
+    { href: "/inscription/ttl",        label: "Inscription cliente TTL", desc: "Time To Live, accès ouvert sans paiement", color: "#B22222" },
     // Lien signé, refait à chaque ouverture de cet écran : sans son code,
     // personne ne peut se créer un compte coach.
     { href: `/inscription?role=coach&code=${creerCodeCoach() ?? ""}`, label: "Inscription coach", desc: `Lien pour un nouveau coach, valable ${DUREE_INVITATION_COACH_JOURS} jours`, color: "#F97316" },

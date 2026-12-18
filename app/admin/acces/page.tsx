@@ -18,7 +18,8 @@ export default function AdminAccesPage() {
       {/* Liens rapides */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 10, marginBottom: 36 }}>
         {[
-          { href: "/inscription", label: "Lien inscription", desc: "À partager aux clientes", color: "#B22222" },
+          { href: "/inscription",     label: "Inscription cliente TTM", desc: "Time To Move, à partager aux clientes", color: "#B22222" },
+          { href: "/inscription/ttl", label: "Inscription cliente TTL", desc: "Time To Live, accès ouvert sans paiement", color: "#B22222" },
           { href: "/admin",       label: "Lien admin",       desc: "Espace administrateur",   color: "#3B82F6" },
           { href: "/coach",       label: "Lien coach",       desc: "Portail coach",            color: "#10B981" },
         ].map(({ href, label, desc, color }) => (

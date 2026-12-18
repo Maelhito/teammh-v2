@@ -5,7 +5,7 @@ import { rattacherUnCompte } from "@/lib/equipe-comptes";
 import { codeCoachValide } from "@/lib/invitation-coach";
 
 export async function POST(req: NextRequest) {
-  const { prenom, nom, email, password, role = "cliente", timezone, code } = await req.json();
+  const { prenom, nom, email, password, role = "cliente", timezone, code, offre } = await req.json();
   const safeRole = ["cliente", "coach"].includes(role) ? role : "cliente";
 
   // Un compte coach ne se crée qu'avec le lien d'invitation fourni par l'admin :
@@ -67,6 +67,25 @@ export async function POST(req: NextRequest) {
   // aucune de son côté.
   if (safeRole === "coach") {
     await rattacherUnCompte(admin, data.user);
+  }
+
+  // Lien d'inscription Time To Live sans paiement : l'accès s'ouvre tout de
+  // suite (paiement_requis = false), le paiement est géré à part par le coach.
+  if (safeRole === "cliente" && offre === "ttl") {
+    await admin.from("offres_clientes").upsert({
+      user_id: data.user.id,
+      offre: "TTL",
+      date_debut: dateDemarrage,
+      paiement_requis: false,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    await admin.from("offres_clientes_historique").insert({
+      user_id: data.user.id,
+      offre_avant: null,
+      offre_apres: "TTL",
+      hors_ordre: false,
+      confirmed_by: "auto-inscription",
+    });
   }
 
   return NextResponse.json({ success: true }, { status: 201 });
