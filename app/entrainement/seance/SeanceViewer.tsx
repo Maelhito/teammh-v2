@@ -897,7 +897,7 @@ export default function SeanceViewer({
     const blocExs = getBlocExs(currentBloc);
 
     return (
-      <div style={{ backgroundColor: "#0D0D0D", minHeight: "100vh", paddingBottom: 100 }}>
+      <div style={{ backgroundColor: "#0D0D0D", minHeight: "100vh", paddingBottom: currentBlocIndex > 0 ? 170 : 120 }}>
         {videoUrl && <VideoModal url={videoUrl} onClose={() => setVideoUrl(null)} />}
 
         <style>{`
@@ -1022,6 +1022,17 @@ export default function SeanceViewer({
         <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, backgroundColor: "#0D0D0D", borderTop: "1px solid #1a1a1a", padding: "16px", paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))", zIndex: 50 }}>
           <div style={{ maxWidth: 480, margin: "0 auto" }}>
             {erreurFin && (<p role="alert" style={{ color: "#FF6B6B", fontSize: "0.85rem", textAlign: "center", margin: "0 0 10px" }}>Ta séance n'a pas été enregistrée (connexion coupée ou session expirée). Reste sur cet écran, vérifie ta connexion puis appuie de nouveau sur le bouton. Si ça persiste, reconnecte-toi.</p>)}
+            {/* Retour en arrière : un appui de trop sur « Bloc suivant » ne doit
+                pas obliger à quitter la séance. */}
+            {currentBlocIndex > 0 && (
+              <button
+                onClick={() => { initAudio(); setCurrentBlocIndex((i) => Math.max(0, i - 1)); }}
+                disabled={finishing}
+                style={{ width: "100%", padding: "12px", marginBottom: 10, backgroundColor: "transparent", color: "#FFFFFF", border: "1px solid #3a3a3a", borderRadius: 14, fontSize: "0.85rem", fontWeight: 700, cursor: finishing ? "not-allowed" : "pointer", letterSpacing: "0.04em", opacity: finishing ? 0.5 : 1 }}
+              >
+                ← RETOUR AU BLOC {currentBlocIndex}
+              </button>
+            )}
             {isLastBloc ? (
               <button onClick={finirSeance} disabled={finishing} style={{ width: "100%", padding: "16px", backgroundColor: finishing ? "#333" : "#4ADE80", color: finishing ? "#FFFFFF" : "#000", border: "none", borderRadius: 14, fontSize: "1rem", fontWeight: 700, cursor: finishing ? "not-allowed" : "pointer", letterSpacing: "0.06em", animation: blocFini && !finishing ? "pulseFinBloc 1.5s ease-in-out infinite" : undefined }}>
                 {finishing ? "Enregistrement…" : "✓ TERMINER LA SÉANCE"}

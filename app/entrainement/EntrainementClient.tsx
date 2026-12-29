@@ -333,7 +333,7 @@ export default function EntrainementClient({
                         href={`/entrainement/seance?assignmentId=${programme.id}&gridKey=${todayKey}&itemIndex=${itemIndex}`}
                         style={{ padding: "8px 14px", backgroundColor: "rgba(0,0,0,0.3)", borderRadius: 9, color: "#FFF", fontSize: "0.75rem", fontWeight: 700, textDecoration: "none", letterSpacing: "0.04em", flexShrink: 0 }}
                       >
-                        {item.type === "video" ? "▶ Regarder" : "▶ Démarrer"}
+                        {item.type === "video" ? "▶ Regarder" : "Voir la séance"}
                       </Link>
                     </div>
                   ))}
@@ -559,7 +559,7 @@ export default function EntrainementClient({
                         href={`/entrainement/seance?assignmentId=${programme.id}&gridKey=${gridKey}&itemIndex=${itemIndex}`}
                         style={{ padding: "7px 12px", backgroundColor: isTerm ? "rgba(37,99,235,0.15)" : "#B22222", border: isTerm ? "1px solid rgba(37,99,235,0.4)" : "none", borderRadius: 8, color: isTerm ? COULEURS_EVENEMENT.seance.base : "#FFF", fontSize: "0.72rem", fontWeight: 700, textDecoration: "none", letterSpacing: "0.04em", flexShrink: 0 }}
                       >
-                        {isTerm ? "↺" : "▶"}
+                        {isTerm ? "↺" : item.type === "video" ? "▶" : "Voir"}
                       </Link>
                       {!isTerm && (
                         <button

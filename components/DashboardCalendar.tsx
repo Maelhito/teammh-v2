@@ -171,7 +171,7 @@ export default function DashboardCalendar({ weekDays, seancesTotal, seancesDone 
                       <p className="font-body" style={{ fontSize: "0.68rem", color: "#555", margin: "1px 0 0" }}>{s.duree} min</p>
                     )}
                   </div>
-                  <span style={{ fontSize: "0.7rem", fontWeight: 700, color: COULEURS_EVENEMENT.seance.base, flexShrink: 0 }}>{s.video ? "▶ Regarder" : "▶ Démarrer"}</span>
+                  <span style={{ fontSize: "0.7rem", fontWeight: 700, color: COULEURS_EVENEMENT.seance.base, flexShrink: 0 }}>{s.video ? "▶ Regarder" : "Voir la séance"}</span>
                 </Link>
               ) : (
                 <div

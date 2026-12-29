@@ -410,7 +410,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
                       href={`/entrainement/seance?assignmentId=${s.assignmentId}&gridKey=${s.gridKey}&itemIndex=${s.itemIndex}`}
                       style={{ padding: "8px 14px", backgroundColor: "rgba(0,0,0,0.3)", borderRadius: 9, color: "#FFF", fontSize: "0.75rem", fontWeight: 700, textDecoration: "none", letterSpacing: "0.04em", flexShrink: 0 }}
                     >
-                      {s.video ? "▶ Regarder" : "▶ Démarrer"}
+                      {s.video ? "▶ Regarder" : "Voir la séance"}
                     </Link>
                   </div>
                 ))}
