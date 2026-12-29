@@ -1,20 +1,26 @@
+import { compteDesVentes, type CompteStripe } from "@/lib/stripe";
+
 export interface TtlStripeOffer {
   slug: string;
   label: string;
   priceId: string | null;
 }
 
-const OFFERS_CONFIG: { slug: string; label: string; envVar: string }[] = [
-  { slug: "standard", label: "Offre standard", envVar: "STRIPE_PRICE_TTL_STANDARD" },
-  { slug: "relance", label: "Offre de relance", envVar: "STRIPE_PRICE_TTL_RELANCE" },
-];
+/**
+ * Le produit « Time To Live » du compte Hong Kong. TOUT abonnement sur ce
+ * produit ouvre TTL, quel que soit son tarif : 6 000 XPF (tarif normal) ou
+ * 4 000 XPF (tarif particulier, volontairement absent des offres ci-dessous
+ * pour ne jamais s'afficher sur la page de paiement).
+ */
+export const PRODUIT_TTL_HK = "prod_Vtkt1INS8TXid5";
+const PRIX_TTL_HK = "price_1UrxNrF7Iao1VUhRm08zdTVr";
 
-export function getTtlStripeOffers(): TtlStripeOffer[] {
-  return OFFERS_CONFIG.map((o) => ({
-    slug: o.slug,
-    label: o.label,
-    priceId: process.env[o.envVar] || null,
-  }));
+export function getTtlStripeOffers(compte: CompteStripe = compteDesVentes()): TtlStripeOffer[] {
+  if (compte === "hk") return [{ slug: "standard", label: "Offre standard", priceId: PRIX_TTL_HK }];
+  return [
+    { slug: "standard", label: "Offre standard", priceId: process.env.STRIPE_PRICE_TTL_STANDARD || null },
+    { slug: "relance", label: "Offre de relance", priceId: process.env.STRIPE_PRICE_TTL_RELANCE || null },
+  ];
 }
 
 export function getTtlStripeOffer(slug: string): TtlStripeOffer | null {

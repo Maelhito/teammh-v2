@@ -1,6 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { getStripe } from "@/lib/stripe";
+import { chercherDansLesComptes, getStripe } from "@/lib/stripe";
 import { BUCKET_PHOTOS } from "@/lib/photos-progression";
 
 /**
@@ -59,17 +59,18 @@ async function arreterAbonnement(admin: Admin, userId: string): Promise<string |
   const id = abonnement?.stripe_subscription_id;
   if (!id) return null;
 
-  const stripe = getStripe();
-  if (!stripe) return ERREUR_ABONNEMENT;
+  if (!getStripe()) return ERREUR_ABONNEMENT;
 
   try {
-    const actuel = await stripe.subscriptions.retrieve(id);
+    // Cherché sur les deux comptes : demandé au mauvais, un abonnement encore
+    // prélevé passerait pour inexistant et le compte serait supprimé quand même.
+    const trouve = await chercherDansLesComptes((s) => s.subscriptions.retrieve(id));
+    if (!trouve) return null;
+    const { stripe, objet: actuel } = trouve;
     if (actuel.status === "canceled" || actuel.status === "incomplete_expired") return null;
     await stripe.subscriptions.cancel(id);
     return null;
   } catch (err) {
-    // Abonnement inconnu de Stripe : il n'y a plus rien à arrêter.
-    if ((err as { code?: string })?.code === "resource_missing") return null;
     console.error("[suppression-compte] arrêt de l'abonnement échoué", err);
     return ERREUR_ABONNEMENT;
   }

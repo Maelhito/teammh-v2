@@ -1,4 +1,4 @@
-import { getStripe } from "@/lib/stripe";
+import { chercherDansLesComptes, getStripe } from "@/lib/stripe";
 import { ttlColors } from "@/lib/ttl-theme";
 import DefinirMotDePasse from "./DefinirMotDePasse";
 
@@ -27,15 +27,17 @@ export default async function BienvenuePage({ searchParams }: PageProps) {
     return <Erreur titre="Lien invalide" texte="Ce lien de paiement est incomplet. Reprends depuis la page d'inscription." />;
   }
 
-  const stripe = getStripe();
-  if (!stripe) {
+  if (!getStripe()) {
     return <Erreur titre="Paiement indisponible" texte="Réessaie dans un instant, ou contacte-nous si ça persiste." />;
   }
 
   let session;
   try {
-    session = await stripe.checkout.sessions.retrieve(session_id);
+    session = (await chercherDansLesComptes((s) => s.checkout.sessions.retrieve(session_id)))?.objet;
   } catch {
+    session = null;
+  }
+  if (!session) {
     return <Erreur titre="Paiement introuvable" texte="Ce lien de paiement n'est plus valide." />;
   }
 

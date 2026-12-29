@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getStripe } from "@/lib/stripe";
+import { chercherDansLesComptes, getStripe } from "@/lib/stripe";
 import { creerCompteTtl } from "@/lib/ttl-inscription";
 
 export async function POST(request: NextRequest) {
-  const stripe = getStripe();
-  if (!stripe) return NextResponse.json({ error: "Paiement non configuré" }, { status: 500 });
+  if (!getStripe()) return NextResponse.json({ error: "Paiement non configuré" }, { status: 500 });
 
   const { sessionId, password } = await request.json();
   if (!sessionId || typeof sessionId !== "string") {
@@ -16,8 +15,12 @@ export async function POST(request: NextRequest) {
 
   let session;
   try {
-    session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["subscription"] });
+    const trouve = await chercherDansLesComptes((s) => s.checkout.sessions.retrieve(sessionId, { expand: ["subscription"] }));
+    session = trouve?.objet;
   } catch {
+    session = null;
+  }
+  if (!session) {
     return NextResponse.json({ error: "Session de paiement introuvable." }, { status: 404 });
   }
 

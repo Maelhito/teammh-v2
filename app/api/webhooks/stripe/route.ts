@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
-import { getStripe } from "@/lib/stripe";
+import { chercherDansLesComptes, getSecretWebhook, getStripeCompte, type CompteStripe } from "@/lib/stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { getTtlStripeOffers } from "@/lib/ttl-stripe-offers";
+import { getTtlStripeOffers, PRODUIT_TTL_HK } from "@/lib/ttl-stripe-offers";
 import { synchroniserTtlVersNotion } from "@/lib/notion-ttl";
 import { getFuseau } from "@/lib/temps-serveur";
 import { resumeResiliation, type TtlResiliation } from "@/lib/ttl-resiliation";
@@ -62,12 +62,12 @@ async function trouverUserId(
 
 const STATUTS_ACTIFS = new Set(["active", "trialing"]);
 
-/** Produits Stripe des prix TTL configurés — lus une fois par instance. */
+/** Produits des prix TTL du compte français — lus une fois par instance. */
 let produitsTtl: Promise<Set<string>> | null = null;
 
 function chargerProduitsTtl(stripe: Stripe): Promise<Set<string>> {
   produitsTtl ??= Promise.all(
-    getTtlStripeOffers()
+    getTtlStripeOffers("fr")
       .map((o) => o.priceId)
       .filter((id): id is string => !!id)
       .map((id) => stripe.prices.retrieve(id).then((p) => String(typeof p.product === "string" ? p.product : p.product.id)).catch(() => null))
@@ -89,14 +89,14 @@ function chargerProduitsTtl(stripe: Stripe): Promise<Set<string>> {
  * Le produit couvre les abonnements créés à la main par le coach et les
  * anciens tarifs : changer le prix ne change pas le produit.
  */
-async function estAbonnementTtl(stripe: Stripe, subscription: Stripe.Subscription): Promise<boolean> {
+async function estAbonnementTtl(compte: CompteStripe, stripe: Stripe, subscription: Stripe.Subscription): Promise<boolean> {
   if (subscription.metadata?.offer_slug) return true;
 
-  const prixTtl = new Set(getTtlStripeOffers().map((o) => o.priceId).filter(Boolean));
+  const prixTtl = new Set(getTtlStripeOffers(compte).map((o) => o.priceId).filter(Boolean));
   const items = subscription.items?.data ?? [];
   if (items.some((i) => prixTtl.has(i.price?.id))) return true;
 
-  const produits = await chargerProduitsTtl(stripe);
+  const produits = compte === "hk" ? new Set([PRODUIT_TTL_HK]) : await chargerProduitsTtl(stripe);
   return items.some((i) => {
     const produit = i.price?.product;
     if (!produit) return false;
@@ -173,10 +173,33 @@ async function enregistrerDatesSuivi(
   }
 }
 
+/**
+ * De quel compte vient cet événement ? Les deux comptes appellent la même
+ * adresse : c'est le secret qui valide la signature qui le dit.
+ */
+function lireEvenement(body: string, signature: string) {
+  for (const compte of ["hk", "fr"] as const) {
+    const stripe = getStripeCompte(compte);
+    const secret = getSecretWebhook(compte);
+    if (!stripe || !secret) continue;
+    try {
+      return { compte, stripe, event: stripe.webhooks.constructEvent(body, signature, secret) };
+    } catch {
+      // Pas signé par ce compte : on essaie l'autre.
+    }
+  }
+  return null;
+}
+
+/** L'abonnement enregistré pour cette cliente vit-il à Hong Kong ? */
+async function estSurHongKong(subscriptionId: string): Promise<boolean> {
+  const trouve = await chercherDansLesComptes((s) => s.subscriptions.retrieve(subscriptionId));
+  return trouve?.compte === "hk";
+}
+
 export async function POST(request: NextRequest) {
-  const stripe = getStripe();
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!stripe || !webhookSecret) {
+  const configure = (["hk", "fr"] as const).some((c) => getStripeCompte(c) && getSecretWebhook(c));
+  if (!configure) {
     return NextResponse.json({ error: "Webhook non configuré" }, { status: 500 });
   }
 
@@ -185,12 +208,9 @@ export async function POST(request: NextRequest) {
 
   const body = await request.text();
 
-  let event: Stripe.Event;
-  try {
-    event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
-  } catch {
-    return NextResponse.json({ error: "Signature invalide" }, { status: 400 });
-  }
+  const recu = lireEvenement(body, signature);
+  if (!recu) return NextResponse.json({ error: "Signature invalide" }, { status: 400 });
+  const { compte, stripe, event } = recu;
 
   const admin = createSupabaseAdminClient();
 
@@ -223,7 +243,7 @@ export async function POST(request: NextRequest) {
       // étaient rangés comme abonnements TTL (repêchage par email), et la
       // résiliation de l'ancien abonnement TTM d'une cliente passée en TTL lui
       // fermait l'accès TTL.
-      if (!(await estAbonnementTtl(stripe, subscription))) break;
+      if (!(await estAbonnementTtl(compte, stripe, subscription))) break;
       const customerId = String(subscription.customer);
       const userId = await trouverUserId(admin, stripe, customerId, subscription.metadata?.user_id);
       if (!userId) break;
@@ -240,6 +260,15 @@ export async function POST(request: NextRequest) {
         actuel.stripe_subscription_id !== subscription.id &&
         STATUTS_ACTIFS.has(actuel.status) &&
         !STATUTS_ACTIFS.has(subscription.status)
+      ) break;
+
+      // Passée à Hong Kong : plus rien de ce qui arrive à son ancien abonnement
+      // français (renouvellement, arrêt programmé, fin) ne touche à son accès.
+      if (
+        compte === "fr" &&
+        actuel?.stripe_subscription_id &&
+        actuel.stripe_subscription_id !== subscription.id &&
+        (await estSurHongKong(actuel.stripe_subscription_id))
       ) break;
 
       await admin.from("ttl_subscriptions").upsert({

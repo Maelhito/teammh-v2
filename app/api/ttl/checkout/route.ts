@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { estCoque } from "@/lib/coque";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { getStripe } from "@/lib/stripe";
+import { estIntrouvable, getStripe } from "@/lib/stripe";
 import { getTtlStripeOffer } from "@/lib/ttl-stripe-offers";
 
 export async function POST(request: NextRequest) {
@@ -34,10 +34,22 @@ export async function POST(request: NextRequest) {
   const origin = request.nextUrl.origin;
 
   try {
+    // Sa fiche peut n'exister que sur l'ancien compte : dans ce cas on repart de son email.
+    let clientId: string | undefined = existing?.stripe_customer_id ?? undefined;
+    if (clientId) {
+      try {
+        const client = await stripe.customers.retrieve(clientId);
+        if (client.deleted) clientId = undefined;
+      } catch (err) {
+        if (!estIntrouvable(err)) throw err;
+        clientId = undefined;
+      }
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      customer: existing?.stripe_customer_id,
-      customer_email: existing?.stripe_customer_id ? undefined : (user.email ?? undefined),
+      customer: clientId,
+      customer_email: clientId ? undefined : (user.email ?? undefined),
       line_items: [{ price: offerConfig.priceId, quantity: 1 }],
       success_url: `${origin}/ttl?checkout=success`,
       cancel_url: `${origin}/ttl/paiement?checkout=canceled`,
