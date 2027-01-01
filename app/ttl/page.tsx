@@ -48,6 +48,8 @@ import AvisGooglePopup from "@/components/AvisGooglePopup";
 import TtlRappelMesures from "@/components/TtlRappelMesures";
 import TtlParcoursRepliable from "@/components/TtlParcoursRepliable";
 import TtlBatchDuJour from "@/components/TtlBatchDuJour";
+import TtlBandeauAnnonce from "@/components/TtlBandeauAnnonce";
+import { getAnnonceEnCours } from "@/lib/ttl-annonces-serveur";
 import { getRappelMesures } from "@/lib/mesures-rappel";
 import { campagneAvisOuverte } from "@/lib/avis-google-campagne";
 
@@ -80,7 +82,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
   const bingoPromesse = chargerBingoAccueil(createSupabaseAdminClient(), userId, fuseau);
   const periode = offre?.date_debut ? computeCurrentPeriode(offre.date_debut, aujourdhui) : 1;
 
-  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories, rappelMesures, batchCooking] = await Promise.all([
+  const [modules, watchedIds, programmes, recettes, streakInfo, objectif, seancesProgress, questionnaire, choixId, calories, rappelMesures, batchCooking, annonce] = await Promise.all([
     getOnboardingModules(),
     userId ? getWatchedVideoIds(userId) : Promise.resolve(new Set<string>()),
     getProgrammes(),
@@ -93,6 +95,7 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
     userId ? getCalculCalories(userId) : Promise.resolve({ calcul: null, fait: false }),
     userId ? getRappelMesures(userId, aujourdhui) : Promise.resolve({ du: false, joursDepuis: null }),
     userId ? getBatchCooking(userId) : Promise.resolve(null),
+    getAnnonceEnCours(),
   ]);
   // Sa priorité n°1 (questionnaire de départ) remplace l'objectif général de l'inscription dans l'en-tête.
   const priorite = prioriteInfo(profilDepuisReponses(questionnaire.reponses)?.priorite);
@@ -195,6 +198,9 @@ export default async function TtlAccueilPage({ searchParams }: PageProps) {
         />
 
         <div style={{ padding: "20px 20px 100px" }}>
+
+          {/* Nouvelles recettes / nouveaux plans : publié par Julie depuis l'admin Nutrition */}
+          {annonce && <TtlBandeauAnnonce annonce={annonce} />}
 
           {!isPreview && <InstallAppBanner />}
 

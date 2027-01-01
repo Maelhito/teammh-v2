@@ -56,16 +56,14 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
   }
 }
 
-export async function sendPushToAllTtl(payload: PushPayload) {
-  const wp = getWebPush();
-  if (!wp) return;
-
+/** Les clientes dont l'accès TTL est ouvert aujourd'hui. */
+export async function clientesTtlActives(): Promise<string[]> {
   const admin = createSupabaseAdminClient();
   const { data: offres } = await admin
     .from("offres_clientes")
     .select("*")
     .eq("offre", "TTL");
-  if (!offres?.length) return;
+  if (!offres?.length) return [];
 
   // Même règle d'accès que l'app : une cliente dont l'accès TTL est fermé
   // (abonnement résilié, paiement jamais activé) ne reçoit plus rien.
@@ -74,9 +72,17 @@ export async function sendPushToAllTtl(payload: PushPayload) {
     .select("*")
     .in("user_id", offres.map((o) => o.user_id));
   const abonnementDe = new Map((abonnements ?? []).map((a) => [a.user_id, a]));
-  const ttlUserIds = offres
+  return offres
     .filter((o) => accesTtlAccorde(o, abonnementDe.get(o.user_id) ?? null))
     .map((o) => o.user_id);
+}
+
+export async function sendPushToAllTtl(payload: PushPayload) {
+  const wp = getWebPush();
+  if (!wp) return;
+
+  const admin = createSupabaseAdminClient();
+  const ttlUserIds = await clientesTtlActives();
   if (!ttlUserIds.length) return;
 
   const { data: subs } = await admin

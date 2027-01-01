@@ -29,6 +29,8 @@ interface Props {
   batchCooking: BatchCooking | null;
   /** Jour à ouvrir d'emblée dans « Ma semaine » (0 = lundi). */
   jourInitial?: number | null;
+  /** « recettes » ou « plans » : onglet à ouvrir d'emblée (bandeau d'annonce, notification). */
+  ongletInitial?: string;
 }
 
 /** Repas en cours de remplissage depuis « Ma semaine » : l'onglet Recettes sert alors à choisir. */
@@ -50,10 +52,10 @@ function formatKcal(calories: number) {
   return `${calories.toLocaleString("fr-FR")} kcal`;
 }
 
-export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur, batchCooking, jourInitial }: Props) {
+export default function TtlAlimentation({ plans, recettes, recetteInitiale, calcul, preRemplissage, ouvrirCalculateur, batchCooking, jourInitial, ongletInitial }: Props) {
   const router = useRouter();
   const aOuvrir = recettes.find((r) => r.id === recetteInitiale && r.categories.length > 0) ?? null;
-  const [onglet, setOnglet] = useState(aOuvrir ? ONGLET_RECETTES : ouvrirCalculateur ? ONGLET_PLANS : ONGLET_SEMAINE);
+  const [onglet, setOnglet] = useState(aOuvrir || ongletInitial === "recettes" ? ONGLET_RECETTES : ouvrirCalculateur || ongletInitial === "plans" ? ONGLET_PLANS : ONGLET_SEMAINE);
 
   // Batch cooking : la semaine, le jour ouvert, et le repas en cours de choix.
   const [batch, setBatch] = useState<BatchCooking | null>(batchCooking);

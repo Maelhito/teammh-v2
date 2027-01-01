@@ -11,8 +11,8 @@ import { ttlColors } from "@/lib/ttl-theme";
 
 export const dynamic = "force-dynamic";
 
-export default async function TtlAlimentationPage({ searchParams }: { searchParams: Promise<{ recette?: string; calculateur?: string; jour?: string }> }) {
-  const { recette, calculateur, jour } = await searchParams;
+export default async function TtlAlimentationPage({ searchParams }: { searchParams: Promise<{ recette?: string; calculateur?: string; jour?: string; onglet?: string }> }) {
+  const { recette, calculateur, jour, onglet } = await searchParams;
   // ?jour=0…6 : ouvre la journée dans « Ma semaine » (lien « batch cooking du jour » de l'accueil).
   const jourInitial = jour != null && /^[0-6]$/.test(jour) ? Number(jour) : null;
   const supabase = await createSupabaseServerClient();
@@ -41,7 +41,7 @@ export default async function TtlAlimentationPage({ searchParams }: { searchPara
           badge={batchCooking ? `🍱 Batch ${batchCooking.modele}` : undefined}
         />
 
-        <TtlAlimentation plans={plans} recettes={recettes} recetteInitiale={recette} calcul={calories.calcul} preRemplissage={preRemplissage} ouvrirCalculateur={calculateur === "1"} batchCooking={batchCooking} jourInitial={jourInitial} />
+        <TtlAlimentation plans={plans} recettes={recettes} recetteInitiale={recette} calcul={calories.calcul} preRemplissage={preRemplissage} ouvrirCalculateur={calculateur === "1"} batchCooking={batchCooking} jourInitial={jourInitial} ongletInitial={onglet} />
       </div>
 
       <TtlBottomNav />
